@@ -110,6 +110,30 @@ details ul{padding-left:1.1rem;margin:.5rem 0}
 .tabbar .fab svg{width:28px;height:28px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom,0px));background:#f2f6f4;color:#0a0d12;padding:10px 16px;border-radius:14px;font-weight:700;max-width:calc(100% - 32px);z-index:30}
 @media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+.combo{position:relative}
+.combo input{padding-right:38px}
+.combo .seta{position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--muted)}
+.combo ul{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:25;list-style:none;margin:0;padding:6px;max-height:260px;overflow:auto;
+  background:var(--paper-solid);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 34px rgba(0,0,0,.5)}
+.combo li{padding:10px 10px;border-radius:10px;cursor:pointer;display:flex;gap:10px;align-items:baseline}
+.combo li b{min-width:38px;font-variant-numeric:tabular-nums}
+.combo li span{color:var(--muted);font-size:.86rem}
+.combo li[aria-selected="true"],.combo li:hover{background:var(--accent-soft)}
+.combo li.vazio{color:var(--muted);cursor:default;background:none}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:4px;border-radius:14px;background:rgba(0,0,0,.28);border:1px solid var(--line)}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label{min-height:44px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:10px;font:700 .95rem var(--f-body);color:var(--muted);cursor:pointer;text-transform:none;letter-spacing:0}
+.seg input:checked+label{background:var(--grad);color:var(--accent-ink)}
+.seg input:focus-visible+label{outline:3px solid var(--accent);outline-offset:1px}
+.f.empty .seg{border-color:var(--warn);background:var(--warn-soft)}
+.filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.filtros input{flex:1 1 180px}
+.pill{min-height:38px;padding:6px 12px;border-radius:999px;font-size:.85rem}
+.pill[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);border-color:rgba(43,224,140,.5)}
+.install{border-radius:18px;padding:14px 16px;background:linear-gradient(135deg,rgba(43,224,140,.14),rgba(22,179,214,.1));border:1px solid rgba(43,224,140,.35);font-size:.92rem}
+.install b{color:var(--ink)}
+.install ol{margin:6px 0 0;padding-left:1.2rem}
+.install .row{margin-top:8px}
 </style>
 </head><body>
 <div class="wrap">
@@ -122,6 +146,12 @@ details ul{padding-left:1.1rem;margin:.5rem 0}
     <div class="k">Total a reembolsar</div>
     <div class="v" id="heroTotal">R$ 0,00</div>
     <div class="s" id="heroSub">Fotografe a nota, confira e baixe a planilha.</div>
+  </section>
+
+  <section class="install" id="install" hidden>
+    <b>Instale o app na tela de início</b> para abrir com um toque e usar sem internet.
+    <ol id="installSteps"></ol>
+    <div class="row"><button type="button" class="primary" id="installBtn" hidden>Instalar agora</button><button type="button" id="installOk">Entendi</button></div>
   </section>
 
   <section class="card" id="capture">
@@ -151,10 +181,19 @@ details ul{padding-left:1.1rem;margin:.5rem 0}
       <div class="f" data-k="valor"><label for="f-valor">Montante <span class="chip" hidden></span></label><input id="f-valor" name="valor" class="money" inputmode="decimal" placeholder="0,00" required></div>
       <div class="f" data-k="pagamento"><label for="f-pag">Pagamento <span class="chip" hidden></span></label>
         <select id="f-pag" name="pagamento"><option value="">Selecione</option><option>Cartão de crédito</option><option>Cartão de débito</option><option>Vale-refeição</option><option>PIX</option><option>Dinheiro</option><option>Outro</option></select></div>
-      <div class="f" data-k="moeda"><label for="f-moeda">Moeda</label>
-        <select id="f-moeda" name="moeda"><option value="BRL" selected>BRL (R$)</option><option value="USD">USD (US$)</option><option value="EUR">EUR (€)</option></select></div>
+      <div class="f" data-k="moeda"><label for="f-moeda-busca">Moeda <span class="chip" hidden></span></label>
+        <div class="combo"><input id="f-moeda-busca" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="moedaLista" placeholder="Busque: dólar, euro, peso…" autocomplete="off" spellcheck="false">
+          <svg class="seta" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          <ul id="moedaLista" role="listbox" hidden></ul></div>
+        <input type="hidden" id="f-moeda" name="moeda" value="BRL"></div>
       <div class="f" data-k="categoria"><label for="f-cat">Categoria <span class="chip" hidden></span></label>
         <select id="f-cat" name="categoria"><option value="">Selecione</option></select></div>
+      <div class="f full" data-k="refeicao"><label id="lb-ref">Refeição <span class="chip" hidden></span></label>
+        <div class="seg" role="radiogroup" aria-labelledby="lb-ref">
+          <input type="radio" name="refeicao" id="r-lanche" value="Lanche"><label for="r-lanche">Lanche</label>
+          <input type="radio" name="refeicao" id="r-almoco" value="Almoço"><label for="r-almoco">Almoço</label>
+          <input type="radio" name="refeicao" id="r-jantar" value="Jantar"><label for="r-jantar">Jantar</label>
+        </div></div>
       <div class="f full"><label for="f-obs">Observação</label><input id="f-obs" name="obs" placeholder="Ex.: almoço com cliente"></div>
       <input type="hidden" id="f-chave" name="chave">
       <div id="formErr" class="alert err full" hidden style="grid-column:1/-1"></div>
@@ -164,10 +203,17 @@ details ul{padding-left:1.1rem;margin:.5rem 0}
 
   <section class="card" id="list">
     <h2><span class="step">3</span> Despesas <span class="note" id="storeNote" style="font-weight:400;font-family:var(--f-body)"></span></h2>
+    <div class="filtros" id="filtros" hidden>
+      <input id="busca" type="search" placeholder="Buscar estabelecimento, data, valor…" aria-label="Buscar despesas" autocomplete="off">
+      <button type="button" class="pill" data-f="todas" aria-pressed="true">Todas</button>
+      <button type="button" class="pill" data-f="pend" aria-pressed="false">Pendentes</button>
+      <button type="button" class="pill" data-f="lanc" aria-pressed="false">Lançadas</button>
+    </div>
     <ul class="ledger" id="ledger"></ul>
+    <div class="empty-state" id="semRes" hidden>Nenhuma despesa com esse filtro.</div>
     <div class="empty-state" id="empty">Nenhuma despesa salva ainda. Tire a foto de uma nota ou use a nota fictícia para testar.</div>
-    <div class="total" id="totalRow" hidden><span>Total</span><b id="total">R$ 0,00</b></div>
-    <p class="note">A planilha sai no formato da tabela <b>NotasViagem</b>: os campos da tela de recibos do TRIP vêm primeiro (TDesp, Montante, Taxa câmbio, Data, Info.brv), depois Moeda, Status, FOTOS_PREST_CONTAS, CNPJ, pagamento, observação e chave da NFC-e.</p>
+    <div class="total" id="totalRow" hidden><span id="totalLbl">Total</span><b id="total">R$ 0,00</b></div>
+    <p class="note">A planilha sai no formato da tabela <b>NotasViagem</b>: os campos da tela de recibos do TRIP vêm primeiro (TDesp, Montante, Taxa câmbio, Data, Info.brv), depois Refeição, Moeda, Status, FOTOS_PREST_CONTAS, CNPJ, pagamento, observação e chave da NFC-e.</p>
     <div class="row">
       <button class="primary" type="button" id="xlsx" disabled>Baixar planilha (.xlsx)</button>
       <button type="button" id="zip" disabled>Planilha + fotos (.zip)</button>
@@ -185,9 +231,11 @@ details ul{padding-left:1.1rem;margin:.5rem 0}
   </section>
 
   <details>
-    <summary>Como usar no iPhone e limites desta versão</summary>
+    <summary>Como instalar e limites desta versão</summary>
     <ul>
-      <li>Para ter o ícone na tela: abra no Safari, toque em Compartilhar e depois em “Adicionar à Tela de Início”. Depois da primeira abertura, funciona até sem internet.</li>
+      <li>iPhone: abra no Safari, toque em Compartilhar e depois em “Adicionar à Tela de Início”. Android: abra no Chrome, toque no menu ⋮ e em “Instalar app” ou “Adicionar à tela inicial”. Depois da primeira abertura, funciona até sem internet.</li>
+      <li>Refeição (Lanche, Almoço, Jantar) é sugerida pela hora impressa na nota. Moeda: toque no campo e digite o nome, o país ou o código (ex.: dólar, Chile, EUR).</li>
+      <li>Com 4 ou mais despesas aparecem a busca e os filtros. A planilha sai com o que estiver filtrado na tela.</li>
       <li>Suas notas e fotos ficam só neste aparelho. Ninguém mais vê. Se apagar os dados do navegador ou trocar de celular, elas se perdem: baixe a planilha com frequência.</li>
       <li>A leitura gratuita roda no próprio celular e erra com nota amassada, apagada ou torta. Por isso a conferência é obrigatória.</li>
       <li>O QR code da NFC-e dá o CNPJ e o mês da nota. O site da SEFAZ não deixa esta página consultar a nota direto; o link “Abrir na SEFAZ” mostra a nota completa para você conferir.</li>
@@ -285,10 +333,25 @@ function parseReceiptText(raw){
   }
   if(cnpjOk||cnpjAny) r.cnpj=fmtCnpj(cnpjOk||cnpjAny);
   // Date: first dd/mm/yyyy, prefer one on an "emissão" line
-  const dRe=/(?<!\d)(\d{2})[\/.-](\d{2})[\/.-](\d{4}|\d{2})(?!\d)/;
-  const emLine=lines.find(l=>/emiss|data/i.test(l)&&dRe.test(l));
-  const dm=(emLine||all).match(dRe);
-  if(dm){const d=+dm[1],mo=+dm[2],y=dm[3].length===2?2000+(+dm[3]):+dm[3]; if(d>=1&&d<=31&&mo>=1&&mo<=12&&y>=2000&&y<=2100) r.data=`${y}-${dm[2]}-${dm[1]}`;}
+  // Only dates from the last 13 months (and not in the future) count: OCR turns 2026 into 2008, 2028, 7008...
+  const dRe=/(?<!\d)(\d{2})[\/.-](\d{2})[\/.-](\d{4}|\d{2})(?!\d)/g;
+  const hoje=new Date();
+  const iso=(y,m,d)=>`${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+  const plaus=(y,m,d)=>{const t=new Date(y,m-1,d);if(t.getMonth()!==m-1||t.getDate()!==d) return false;const dias=(hoje-t)/864e5;return dias>-1&&dias<400};
+  const cands=[];
+  lines.forEach((l,i)=>{for(const m of l.matchAll(dRe)){const d=+m[1],mo=+m[2],y=m[3].length===2?2000+(+m[3]):+m[3];
+    cands.push({d,mo,y,i,l,em:/emiss|data|dt\.?\s|\d{1,2}:\d{2}/i.test(l),ok:plaus(y,mo,d)})}});
+  const best=cands.find(c=>c.ok&&c.em)||cands.find(c=>c.ok);
+  if(best){r.data=iso(best.y,best.mo,best.d);r._dataLinha=best.l}
+  else{ // day and year readable, month garbled ("27/25/2026"): take the latest month that is not in the future
+    const c=cands.find(c=>c.d>=1&&c.d<=31&&c.y===hoje.getFullYear()&&(c.mo<1||c.mo>12));
+    if(c){let m=hoje.getMonth()+1;if(c.d>hoje.getDate())m--;if(m>=1&&plaus(c.y,m,c.d)){r.data=iso(c.y,m,c.d);r._dataLinha=c.l;r._dataIncerta=true}}
+  }
+  // Time of the purchase (for Lanche / Almoço / Jantar): next to the date, else on an "emissão"/"data" line
+  const hRe=/(?<!\d)([01]?\d|2[0-3])\s?[:hH]\s?([0-5][0-9OoÓó])(?:[:.]\d{2})?(?!\d)/;
+  const hl=[r._dataLinha,...lines.filter(l=>/emiss|data|hora/i.test(l))].find(l=>l&&hRe.test(l));
+  if(hl){const m=hl.match(hRe);r.hora=`${m[1].padStart(2,"0")}:${m[2].replace(/[OoÓó]/g,"0")}`}
+  delete r._dataLinha;
   // Total
   const mRe=/(\d{1,3}(?:[.\s]\d{3})*,\s?\d{2})(?!\d)/g;
   const mReTot=/(\d{1,3}(?:[.\s]\d{3})*[,.]\s?\d{2})(?!\d)/g; // on total lines OCR often reads the comma as a dot
@@ -303,6 +366,8 @@ function parseReceiptText(raw){
     if(r.valor) break;
   }
   if(!r.valor){const vs=[...all.matchAll(mRe)].map(m=>parseMoney(m[1].replace(/\s/g,""))).filter(v=>v>0&&v<100000);if(vs.length) r.valor=Math.max(...vs)}
+  // Currency: only when the receipt clearly says so (Brazilian receipts stay BRL)
+  const mo=detectarMoeda(all); if(mo) r.moeda=mo;
   // Payment
   const low=all.toLowerCase();
   if(/vale.?refei|vale.?alimenta|\bvr\b|ticket|alelo|sodexo|pluxee|\bvb\b|\bflash\b|\bcaju\b/.test(low)) r.pagamento="Vale-refeição";
@@ -312,7 +377,7 @@ function parseReceiptText(raw){
   else if(/dinheiro/.test(low)) r.pagamento="Dinheiro";
   // Establishment: first meaningful line before the CNPJ line
   const letras=t=>(String(t).match(/[A-Za-zÀ-ú]/g)||[]).length;
-  const limpa=t=>t.replace(/^[a-z]\s+(?=[A-Z])/,"").replace(/^[^A-Za-zÀ-ú0-9]+|[^A-Za-zÀ-ú0-9.)]+$/g,"").replace(/\b(L[I1l|f]DA|LT0A)$/i,"LTDA").trim();
+  const limpa=limparNome;
   const skip=/danfe|documento|auxiliar|nota fiscal|consumidor|cnpj|^ie\b|inscri|cupom|extrato|sat\b|www|http|via (do )?(cliente|estab)|^rua\b|^av\b|avenida|rodovia/i;
   let est="";
   // Name on the same line as the CNPJ: "CNPJ: 40.799.910/0001-09 BAR E RESTAURANTE..." or "SAO BARTOLOMEU CNPJ: 28.796..."
@@ -328,6 +393,66 @@ function parseReceiptText(raw){
   if(est) r.estabelecimento=est;
   return r;
 }
+/* Establishment name: remove OCR debris and fix common misreadings ("Spertercado" → "Supermercado", "L1DA" → "LTDA") */
+const PALAVRAS=("SUPERMERCADO SUPERMERCADOS MERCADO MERCADAO MERCEARIA RESTAURANTE RESTAURANTES LANCHONETE LANCHES PADARIA PANIFICADORA PANIFICACAO "+
+  "CONFEITARIA CHURRASCARIA CHURRASCO PIZZARIA CANTINA COMERCIO COMERCIAL ALIMENTOS ALIMENTACAO REFEICOES CAFETERIA HOTEL POUSADA POSTO "+
+  "DROGARIA FARMACIA DISTRIBUIDORA BEBIDAS EMPORIO PALACIO QUEIJO QUEIJOS SABOR SABORES COZINHA GRILL BURGER HAMBURGUERIA PASTELARIA "+
+  "SORVETERIA ACOUGUE HORTIFRUTI ATACADO ATACADISTA VAREJO VAREJISTA SERVICOS EMPREENDIMENTOS PARTICIPACOES EIRELI BRASIL MINAS GERAIS "+
+  "SANTOS SANTA SANTO CASA DOCES CARNES PEIXES FRUTOS SUSHI CULINARIA GASTRONOMIA BISTRO BUFFET SERVICE EXPRESS CENTRO FOODS INDUSTRIA "+
+  "SALGADOS NATURAL ESPETINHO ESPETARIA TEMAKERIA GALETERIA CHOPERIA CERVEJARIA PETISCARIA BOTECO ARMAZEM QUITANDA DELICATESSEN LOJAS "+
+  "RESTAURANT COFFEE CAFE BAR LTDA").split(" ");
+function semAcento(t){return String(t).normalize("NFD").replace(/[\u0300-\u036f]/g,"")}
+function lev(a,b){const m=a.length,n=b.length;if(Math.abs(m-n)>2)return 9;let p=Array.from({length:n+1},(_,j)=>j);
+  for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
+function corrigirPalavra(w){
+  const u=semAcento(w).toUpperCase();if(u.length<6||!/^[A-Z]+$/.test(u)||PALAVRAS.includes(u)) return w;
+  const lim=u.length>=9?2:1;let best=null,bd=9,empate=false;
+  for(const p of PALAVRAS){const d=lev(u,p);if(d<bd){bd=d;best=p;empate=false}else if(d===bd)empate=true}
+  if(!best||bd>lim||empate) return w;
+  return w===w.toUpperCase()?best:best[0]+best.slice(1).toLowerCase();
+}
+function limparNome(t){
+  let s=String(t||"").replace(/[|"“”'`´^~_*=<>«»\\{}\[\]—–]+/g," ").replace(/\s+/g," ").trim();
+  let w=s.split(" ").filter(x=>/[A-Za-zÀ-ú0-9&]/.test(x));
+  // letters misread as digits inside words: PAL4CIO → PALACIO
+  w=w.map(x=>{const l=(x.match(/[A-Za-zÀ-ú]/g)||[]).length,d=(x.match(/[0-9]/g)||[]).length;
+    return l>=3&&d&&d<=2&&l/(l+d)>=.7?x.replace(/0/g,"O").replace(/1/g,"I").replace(/5/g,"S").replace(/8/g,"B").replace(/4/g,"A"):x});
+  while(w.length>1&&(/^[a-zà-ú]$/.test(w[0])||/^[^A-Za-zÀ-ú]+$/.test(w[0])&&!/^\d{2,}$/.test(w[0]))) w.shift(); // "o PALACIO" → "PALACIO"
+  while(w.length>1&&(/^[a-zà-ú]$/.test(w[w.length-1])||/^[^A-Za-zÀ-ú0-9]+$/.test(w[w.length-1]))) w.pop();
+  // company suffix read wrong: Lida, L1DA, LTOA, Lima → LTDA
+  if(w.length>=2){const z=w[w.length-1];if(/^l[a-z0-9|]{2}a\.?$/i.test(z)&&!/^ltda$/i.test(z)&&lev(semAcento(z).toUpperCase().replace(/[^A-Z0-9]/g,""),"LTDA")<=2){const resto=w.slice(0,-1).join("");w[w.length-1]=resto===resto.toUpperCase()?"LTDA":"Ltda"}}
+  w=w.map(corrigirPalavra);
+  return w.join(" ").replace(/^[^A-Za-zÀ-ú0-9]+|[^A-Za-zÀ-ú0-9.)]+$/g,"").trim();
+}
+/* Lanche / Almoço / Jantar from the time on the receipt */
+function refeicaoPorHora(h){const m=String(h||"").match(/^(\d{1,2}):(\d{2})/);if(!m) return "";const t=+m[1]*60+(+m[2]);
+  if(t>=11*60&&t<15*60+30) return "Almoço"; if(t>=18*60||t<3*60) return "Jantar"; return "Lanche"}
+/* Currencies: code, name in Portuguese, where it is used (for the search), symbol */
+const MOEDAS=[
+  ["BRL","Real brasileiro","Brasil","R$"],["USD","Dólar americano","Estados Unidos, EUA","US$"],["EUR","Euro","Europa, Portugal Espanha França Itália Alemanha","€"],
+  ["GBP","Libra esterlina","Reino Unido, Inglaterra Londres","£"],["ARS","Peso argentino","Argentina","$"],["CLP","Peso chileno","Chile","$"],
+  ["UYU","Peso uruguaio","Uruguai","$U"],["PYG","Guarani","Paraguai","₲"],["BOB","Boliviano","Bolívia","Bs"],["PEN","Sol peruano","Peru","S/"],
+  ["COP","Peso colombiano","Colômbia","$"],["MXN","Peso mexicano","México","$"],["CAD","Dólar canadense","Canadá","C$"],
+  ["AUD","Dólar australiano","Austrália","A$"],["NZD","Dólar neozelandês","Nova Zelândia","NZ$"],["CHF","Franco suíço","Suíça","CHF"],
+  ["JPY","Iene","Japão","¥"],["CNY","Yuan (renminbi)","China","¥"],["HKD","Dólar de Hong Kong","Hong Kong","HK$"],
+  ["SGD","Dólar de Singapura","Singapura","S$"],["KRW","Won sul-coreano","Coreia do Sul","₩"],["INR","Rúpia indiana","Índia","₹"],
+  ["IDR","Rupia indonésia","Indonésia","Rp"],["THB","Baht","Tailândia","฿"],["VND","Dong","Vietnã","₫"],["PHP","Peso filipino","Filipinas","₱"],
+  ["MYR","Ringgit","Malásia","RM"],["TWD","Dólar taiwanês","Taiwan","NT$"],["AED","Dirham dos Emirados","Emirados Árabes, Dubai","AED"],
+  ["SAR","Rial saudita","Arábia Saudita","SAR"],["QAR","Rial catariano","Catar","QAR"],["ILS","Shekel","Israel","₪"],["TRY","Lira turca","Turquia","₺"],
+  ["EGP","Libra egípcia","Egito","E£"],["MAD","Dirham marroquino","Marrocos","MAD"],["ZAR","Rand","África do Sul","R"],
+  ["RUB","Rublo","Rússia","₽"],["SEK","Coroa sueca","Suécia","kr"],["NOK","Coroa norueguesa","Noruega","kr"],["DKK","Coroa dinamarquesa","Dinamarca","kr"],
+  ["PLN","Zloty","Polônia","zł"],["CZK","Coroa tcheca","República Tcheca","Kč"],["HUF","Florim húngaro","Hungria","Ft"]
+];
+const moedaInfo=c=>MOEDAS.find(m=>m[0]===c);
+function moedaLabel(c){const m=moedaInfo(c);return m?`${m[0]} · ${m[1]}`:c||""}
+function detectarMoeda(t){
+  t=String(t||"");
+  if(/\bR\s?\$|CNPJ|NFC-?e|SEFAZ|DANFE/i.test(t)) return "";
+  const regras=[["USD",/US\s?\$|\bUSD\b/],["EUR",/€|\bEUR\b|\bIVA\b/],["GBP",/£|\bGBP\b|\bVAT\b/],["ARS",/\bARS\b|\bCUIT\b/],["CLP",/\bCLP\b|\bRUT\b/],
+    ["UYU",/\bUYU\b|\$U\b/],["PYG",/\bPYG\b|₲|\bGs\.?\s?\d/],["MXN",/\bMXN\b|\bRFC\b/],["CAD",/\bCAD\b|\bC\$|\bGST\b|\bHST\b/],["CHF",/\bCHF\b/],["JPY",/\bJPY\b|円/]];
+  for(const [c,re] of regras) if(re.test(t)) return c;
+  return "";
+}
 const CATEGORIAS=["Restaurante","Lanchonete","Bar","Comércio","Posto de combustível","Locadora de carros","Hotel","Transporte","Outros"];
 const CAT_RULES=[
   ["Posto de combustível",/posto|combust|gasolina|etanol|diesel|auto ?posto|ipiranga|petrobras|\bshell\b|br mania/],
@@ -340,7 +465,7 @@ const CAT_RULES=[
   ["Comércio",/mercado|supermerc|farm[aá]cia|drogaria|\bloja|atacad|com[eé]rcio|magazine|empório|emporio/]
 ];
 function sugerirCategoria(nome){const t=String(nome||"").toLowerCase();for(const [c,re] of CAT_RULES) if(re.test(t)) return c;return ""}
-window.__test={sugerirCategoria,parseReceiptText,parseNfceQr,cnpjValid,parseMoney};
+window.__test={sugerirCategoria,parseReceiptText,parseNfceQr,cnpjValid,parseMoney,limparNome,refeicaoPorHora,detectarMoeda};
 
 /* ---------- Image handling ---------- */
 let currentBlob=null, runId=0;
@@ -444,10 +569,16 @@ async function handleImage(blob){
     const c=binarize(toCanvas(img,Math.max(img.naturalWidth,img.naturalHeight)*sc,true));
     const {data}=await withTimeout(w.recognize(c),90000);
     if(my!==runId) return;
+    window.__test.lastText=data.text;
     const r=(data.text||"").replace(/\s/g,"").length>=30?parseReceiptText(data.text):{};
     // QR is more reliable for CNPJ; keep it if present
     if(qr){delete r.cnpj;if(qr.valor) delete r.valor;if(qr.dataIso) delete r.data;}
+    const incerta=r._dataIncerta;delete r._dataIncerta;
+    if(r.hora) r.refeicao=refeicaoPorHora(r.hora);
     fill(r,"leitura");
+    if(r.hora) chipOf("refeicao").textContent="pela hora "+r.hora;
+    if(incerta) markWarn("data","confira");
+    sugerirRefeicaoAgora();
     const lembrado=nomePorCnpj(fieldVal("cnpj"));
     if(lembrado) fill({estabelecimento:lembrado},"memória");
     if(qr&&r.data){const [y,m]=r.data.split("-").map(Number);if(y!==2000+qr.aa||m!==qr.mm) markWarn("data","confira");}
@@ -457,6 +588,7 @@ async function handleImage(blob){
     if(my!==runId) return;
     console.error(e);
     {const lembrado=nomePorCnpj(fieldVal("cnpj"));if(lembrado) fill({estabelecimento:lembrado},"memória");}
+    sugerirRefeicaoAgora();
     setStatus(qr?"Li o QR code, mas a leitura do texto falhou. Complete os campos.":"A leitura automática falhou neste aparelho. Preencha os campos abaixo.",1);
   }
   markEmpty();
@@ -471,21 +603,32 @@ function autoCategoria(){if(catManual) return;const c=sugerirCategoria(fieldVal(
   if(c&&$("f-cat").value!==c){$("f-cat").value=c;const ch=chipOf("categoria");ch.textContent="sugerida";ch.className="chip";ch.hidden=false}}
 $("f-cat").addEventListener("change",()=>{catManual=true;chipOf("categoria").hidden=true});
 $("f-est").addEventListener("input",autoCategoria);
-function fieldVal(k){return $(map[k]).value.trim()}
+function fieldVal(k){if(k==="refeicao"){const r=document.querySelector('input[name="refeicao"]:checked');return r?r.value:""}return $(map[k]).value.trim()}
+function setField(k,v){
+  if(k==="refeicao"){document.querySelectorAll('input[name="refeicao"]').forEach(r=>r.checked=r.value===v);return}
+  if(k==="moeda"){setMoeda(v);return}
+  $(map[k]).value=k==="valor"?moneyStr(+v):v;
+}
 function chipOf(k){return document.querySelector(`.f[data-k="${k}"] .chip`)}
 function fill(obj,src){
   for(const [k,v] of Object.entries(obj)){
-    if(v==null||v===""||!map[k]) continue;
-    $(map[k]).value = k==="valor"?moneyStr(v):v;
+    if(v==null||v===""||!(map[k]||k==="refeicao")) continue;
+    setField(k,v);
     const ch=chipOf(k); if(ch){ch.textContent=src;ch.className="chip";ch.hidden=false}
   }
   if(obj.estabelecimento) autoCategoria();
   markEmpty();
 }
+/* No time on the receipt: if it is from today, use the current time */
+function sugerirRefeicaoAgora(){
+  if(fieldVal("refeicao")) return;const d=new Date(),hj=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  if(fieldVal("data")&&fieldVal("data")!==hj) return;
+  fill({refeicao:refeicaoPorHora(`${d.getHours()}:${String(d.getMinutes()).padStart(2,"0")}`)},"");markWarn("refeicao","hora atual, confira");
+}
 function markWarn(k,txt){const ch=chipOf(k);if(ch){ch.textContent=txt;ch.className="chip warn";ch.hidden=false}}
-function markEmpty(){document.querySelectorAll(".f[data-k]").forEach(f=>{const k=f.dataset.k;f.classList.toggle("empty",["estabelecimento","data","valor","categoria"].includes(k)&&!fieldVal(k))})}
+function markEmpty(){document.querySelectorAll(".f[data-k]").forEach(f=>{const k=f.dataset.k;f.classList.toggle("empty",["estabelecimento","data","valor","categoria","refeicao"].includes(k)&&!fieldVal(k))})}
 function resetForm(all=true){
-  $("form").reset(); $("f-chave").value=""; $("formErr").hidden=true; catManual=false;
+  $("form").reset(); $("f-chave").value=""; $("formErr").hidden=true; catManual=false; setMoeda("BRL"); fecharMoedas();
   document.querySelectorAll(".f .chip").forEach(c=>c.hidden=true);
   document.querySelectorAll(".f.empty").forEach(f=>f.classList.remove("empty"));
   if(all){$("preview").hidden=true;currentBlob=null;runId++;setThumb("")}
@@ -493,6 +636,39 @@ function resetForm(all=true){
   $("reviewHint").textContent="Os campos são preenchidos pela leitura. Confira tudo antes de salvar: a leitura automática pode errar.";
 }
 $("form").addEventListener("input",markEmpty);
+document.querySelectorAll('input[name="refeicao"]').forEach(r=>r.addEventListener("change",()=>{chipOf("refeicao").hidden=true;markEmpty()}));
+
+/* Currency: type to search (code, name or country), pick from the list */
+const mBusca=$("f-moeda-busca"),mLista=$("moedaLista");let mAtivo=-1,mItens=[];
+function setMoeda(c){c=String(c||"BRL").toUpperCase();$("f-moeda").value=c;mBusca.value=moedaLabel(c)}
+function fecharMoedas(){mLista.hidden=true;mBusca.setAttribute("aria-expanded","false");mBusca.removeAttribute("aria-activedescendant")}
+function abrirMoedas(q){
+  const n=semAcento(q||"").toLowerCase().trim();
+  mItens=MOEDAS.filter(m=>!n||semAcento(m.join(" ")).toLowerCase().includes(n));
+  if(n) mItens.sort((a,b)=>(b[0].toLowerCase()===n)-(a[0].toLowerCase()===n)||(semAcento(b[1]).toLowerCase().startsWith(n))-(semAcento(a[1]).toLowerCase().startsWith(n)));
+  mLista.textContent="";mAtivo=-1;
+  if(!mItens.length){const li=document.createElement("li");li.className="vazio";li.textContent="Nenhuma moeda encontrada";mLista.append(li)}
+  mItens.forEach((m,i)=>{const li=document.createElement("li");li.id="mo-"+i;li.setAttribute("role","option");li.setAttribute("aria-selected","false");
+    const b=document.createElement("b");b.textContent=m[0];const sp=document.createElement("span");sp.textContent=`${m[3]} · ${m[2].split(",")[0]}`;
+    li.append(b,document.createTextNode(m[1]+" "),sp);
+    li.addEventListener("mousedown",e=>e.preventDefault());li.addEventListener("click",()=>escolherMoeda(m[0]));mLista.append(li)});
+  mLista.hidden=false;mBusca.setAttribute("aria-expanded","true");
+}
+function marcarMoeda(i){const lis=mLista.querySelectorAll('li[role="option"]');if(!lis.length)return;mAtivo=(i+lis.length)%lis.length;
+  lis.forEach((l,k)=>l.setAttribute("aria-selected",String(k===mAtivo)));lis[mAtivo].scrollIntoView({block:"nearest"});mBusca.setAttribute("aria-activedescendant",lis[mAtivo].id)}
+function escolherMoeda(c){setMoeda(c);fecharMoedas();chipOf("moeda").hidden=true;mBusca.blur()}
+mBusca.addEventListener("focus",()=>{mBusca.select();abrirMoedas("")});
+mBusca.addEventListener("click",()=>{if(mLista.hidden)abrirMoedas("")});
+mBusca.addEventListener("input",()=>abrirMoedas(mBusca.value));
+mBusca.addEventListener("keydown",e=>{
+  if(e.key==="ArrowDown"){e.preventDefault();if(mLista.hidden)abrirMoedas(mBusca.value);marcarMoeda(mAtivo+1)}
+  else if(e.key==="ArrowUp"){e.preventDefault();marcarMoeda(mAtivo-1)}
+  else if(e.key==="Enter"){e.preventDefault();const m=mItens[mAtivo>=0?mAtivo:0];if(m)escolherMoeda(m[0])}
+  else if(e.key==="Escape"){fecharMoedas();setMoeda($("f-moeda").value)}
+});
+mBusca.addEventListener("blur",()=>setTimeout(()=>{if(document.activeElement===mBusca)return;
+  const t=mBusca.value.trim().toUpperCase();if(/^[A-Z]{3}$/.test(t)&&moedaInfo(t))setMoeda(t);else setMoeda($("f-moeda").value);fecharMoedas()},150));
+setMoeda("BRL");
 $("clear").onclick=()=>resetForm(true);
 $("f-cnpj").addEventListener("blur",e=>{const d=onlyDigits(e.target.value);if(d.length===14){e.target.value=fmtCnpj(d);if(!cnpjValid(d))markWarn("cnpj","inválido?")}});
 $("f-valor").addEventListener("blur",e=>{const v=parseMoney(e.target.value);if(isFinite(v))e.target.value=moneyStr(v)});
@@ -507,8 +683,8 @@ function acharDuplicada(rec){
 }
 function editar(it){
   resetForm(true);editId=it.id;
-  for(const [k,v] of Object.entries({estabelecimento:it.estabelecimento,cnpj:it.cnpj,data:it.data,valor:it.valor,pagamento:it.pagamento,moeda:it.moeda||"BRL",categoria:it.categoria,chave:it.chave})){
-    if(v==null||v==="")continue;$(map[k]).value=k==="valor"?moneyStr(+v):v}
+  for(const [k,v] of Object.entries({estabelecimento:it.estabelecimento,cnpj:it.cnpj,data:it.data,valor:it.valor,pagamento:it.pagamento,moeda:it.moeda||"BRL",categoria:it.categoria,chave:it.chave,refeicao:it.refeicao})){
+    if(v==null||v==="")continue;setField(k,v)}
   $("f-obs").value=it.obs||"";catManual=true;markEmpty();
   $("save").textContent="Salvar alterações";$("clear").textContent="Cancelar edição";
   $("reviewHint").textContent="Editando a despesa salva. A foto continua a mesma.";
@@ -532,13 +708,13 @@ $("form").addEventListener("submit",async e=>{
   lembrarNome(fieldVal("cnpj"),fieldVal("estabelecimento"));
   if(editId){
     const patch={estabelecimento:fieldVal("estabelecimento"),cnpj:fieldVal("cnpj"),data:fieldVal("data"),valor:Math.round(valor*100)/100,
-      moeda:$("f-moeda").value||"BRL",categoria:$("f-cat").value,pagamento:$("f-pag").value,obs:$("f-obs").value.trim()};
+      moeda:$("f-moeda").value||"BRL",categoria:$("f-cat").value,refeicao:fieldVal("refeicao"),pagamento:$("f-pag").value,obs:$("f-obs").value.trim()};
     try{await store.update(editId,patch);toast("Alterações salvas");resetForm(true);window.scrollTo({top:$("list").offsetTop-10,behavior:"auto"})}
     catch(x){err.textContent="Não consegui salvar. Tente de novo.";err.hidden=false;console.error(x)}
     return;
   }
   const rec={estabelecimento:fieldVal("estabelecimento"),cnpj:fieldVal("cnpj"),data:fieldVal("data"),valor:Math.round(valor*100)/100,
-    moeda:$("f-moeda").value||"BRL",categoria:$("f-cat").value,status:"Pendente",
+    moeda:$("f-moeda").value||"BRL",categoria:$("f-cat").value,refeicao:fieldVal("refeicao"),status:"Pendente",
     pagamento:$("f-pag").value,obs:$("f-obs").value.trim(),chave:$("f-chave").value,criadoEm:new Date().toISOString()};
   $("save").disabled=true;
   let semFoto=false;
@@ -592,10 +768,16 @@ const store={items:[],
 };
 function fmtDate(iso){const m=String(iso||"").match(/^(\d{4})-(\d{2})-(\d{2})/);return m?`${m[3]}/${m[2]}/${m[1]}`:iso||""}
 function sorted(){return [...store.items].sort((a,b)=>String(a.data).localeCompare(String(b.data))||String(a.criadoEm).localeCompare(String(b.criadoEm)))}
+let filtro="todas";
+function visiveis(){
+  const q=semAcento($("busca").value).toLowerCase().trim();
+  return sorted().filter(it=>(filtro==="todas"||(filtro==="lanc")===(it.status==="Lançada"))&&
+    (!q||semAcento([it.estabelecimento,fmtDate(it.data),it.refeicao,it.categoria,it.moeda,it.obs,it.cnpj,moneyStr(+it.valor)].join(" ")).toLowerCase().includes(q)));
+}
 function render(){
   const ul=$("ledger"); ul.textContent="";
-  const items=sorted();
-  for(const it of [...items].reverse()){
+  const items=sorted(), vis=visiveis(), filtrado=vis.length!==items.length;
+  for(const it of [...vis].reverse()){
     const li=document.createElement("li");
     const who=document.createElement("div");who.className="who";who.textContent=it.estabelecimento||"(sem nome)";
     const val=document.createElement("div");val.className="val";val.textContent=(Number(it.valor)||0).toLocaleString("pt-BR",{style:"currency",currency:it.moeda||"BRL"});
@@ -613,16 +795,20 @@ function render(){
     const ed=document.createElement("button");ed.type="button";ed.textContent="Editar";ed.onclick=()=>editar(it);
     act.append(ed,tog,del);
     if(it.foto&&it.foto.id){li.classList.add("has-foto");const ph=document.createElement("img");ph.className="ph";ph.alt="Foto da nota";fotoURL(it.foto.id).then(u=>{if(u)ph.src=u});li.append(ph)}
-    meta.textContent=[fmtDate(it.data),it.categoria,it.moeda&&it.moeda!=="BRL"?it.moeda:"",it.pagamento,it.obs].filter(Boolean).join(" · ");
+    meta.textContent=[fmtDate(it.data),it.refeicao,it.categoria,it.moeda&&it.moeda!=="BRL"?it.moeda:"",it.pagamento,it.obs].filter(Boolean).join(" · ");
     li.append(who,val,meta,act); ul.append(li);
   }
   const somar=lista=>{const t={};for(const i of lista){const m=i.moeda||"BRL";t[m]=(t[m]||0)+(+i.valor||0)}return t};
   const fmtM=(m,v)=>(Number(v)||0).toLocaleString("pt-BR",{style:"currency",currency:m});
   const extras=t=>Object.entries(t).filter(([m])=>m!=="BRL").map(([m,v])=>fmtM(m,v));
-  const tAll=somar(items), tPend=somar(items.filter(i=>i.status!=="Lançada"));
+  const tAll=somar(vis), tPend=somar(items.filter(i=>i.status!=="Lançada"));
   $("total").textContent=[brl(tAll.BRL||0),...extras(tAll)].join(" + ");
-  $("empty").hidden=items.length>0; $("totalRow").hidden=!items.length;
-  $("xlsx").disabled=!items.length; $("zip").disabled=!items.some(i=>i.foto);
+  $("totalLbl").textContent=filtrado?`Total (${vis.length} de ${items.length})`:"Total";
+  $("empty").hidden=items.length>0; $("totalRow").hidden=!vis.length; $("semRes").hidden=!(items.length&&!vis.length);
+  $("filtros").hidden=items.length<4&&!filtrado;
+  $("xlsx").disabled=!vis.length; $("zip").disabled=!vis.some(i=>i.foto);
+  $("xlsx").textContent=filtrado&&vis.length?`Baixar planilha (${vis.length})`:"Baixar planilha (.xlsx)";
+  $("zip").textContent=filtrado&&vis.length?`Planilha + fotos (${vis.length})`:"Planilha + fotos (.zip)";
   $("limpar").hidden=!items.length||!$("limparBox").hidden; if(!items.length) $("limparBox").hidden=true;
   const nl=items.filter(i=>i.status==="Lançada").length; $("nLanc").textContent=nl; $("limparLanc").disabled=!nl;
   $("storeNote").textContent=items.length?`(${items.length})`:"";
@@ -631,11 +817,13 @@ function render(){
   $("heroSub").textContent=items.length?`${np} ${np===1?"nota pendente":"notas pendentes"}${ex.length?" · + "+ex.join(" + "):""}${nl?` · ${nl} já ${nl===1?"lançada":"lançadas"}`:""}`:"Fotografe a nota, confira e baixe a planilha.";
   $("tabXlsx").disabled=!items.length;
 }
+$("busca").addEventListener("input",render);
+document.querySelectorAll(".pill[data-f]").forEach(b=>b.onclick=()=>{filtro=b.dataset.f;document.querySelectorAll(".pill[data-f]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));render()});
 $("tabLista").onclick=()=>$("list").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
 $("tabXlsx").onclick=()=>$("xlsx").click();
 
 /* ---------- Excel (real .xlsx with table "NotasViagem", written by hand: no library) ---------- */
-const COLS=[["TDesp",20],["Montante",13],["Taxa câmbio",13],["Data",12],["Info.brv",34],["Moeda",8],["Status",11],["FOTOS_PREST_CONTAS",48],["CNPJ",20],["Forma de pagamento",19],["Observação",30],["Chave de acesso NFC-e",48]];
+const COLS=[["TDesp",20],["Montante",13],["Taxa câmbio",13],["Data",12],["Info.brv",34],["Refeição",11],["Moeda",8],["Status",11],["FOTOS_PREST_CONTAS",48],["CNPJ",20],["Forma de pagamento",19],["Observação",30],["Chave de acesso NFC-e",48]];
 const enc=new TextEncoder();
 const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
 function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
@@ -672,7 +860,7 @@ function buildXlsx(items){
   const num=(r,c,v,s)=>`<c r="${colL(c)}${r}" s="${s}"><v>${v}</v></c>`;
   let rows=`<row r="1">${COLS.map((c,i)=>str(1,i,c[0],3)).join("")}</row>`;
   items.forEach((it,k)=>{const r=k+2;const d=serial(it.data);
-    const vals=[it.categoria,null,null,null,it.estabelecimento,it.moeda||"BRL",it.status||"Pendente",fotoPath(it),it.cnpj,it.pagamento,it.obs,it.chave];
+    const vals=[it.categoria,null,null,null,it.estabelecimento,it.refeicao,it.moeda||"BRL",it.status||"Pendente",fotoPath(it),it.cnpj,it.pagamento,it.obs,it.chave];
     let cells="";
     vals.forEach((v,i)=>{
       if(i===1) cells+=num(r,1,(+it.valor||0).toFixed(2),2);
@@ -713,7 +901,7 @@ async function salvarArquivo(filename,data){
   setTimeout(()=>URL.revokeObjectURL(url),60000);toast("Arquivo gerado");
 }
 $("xlsx").onclick=async()=>{
-  $("dlMsg").hidden=true; const items=sorted();
+  $("dlMsg").hidden=true; const items=visiveis();
   let data; try{data=buildXlsx(items)}catch(e){console.error(e);showDl("Não consegui gerar a planilha.",true);return}
   await salvarArquivo(`NotasViagem-${periodoNome(items)}.xlsx`,data);
 };
@@ -730,7 +918,7 @@ async function apagarVarias(lista){
 $("limparLanc").onclick=()=>apagarVarias(store.items.filter(i=>i.status==="Lançada"));
 $("limparTudo").onclick=()=>apagarVarias([...store.items]);
 $("zip").onclick=async()=>{
-  $("dlMsg").hidden=true; const items=sorted(); const b=$("zip"); const old=b.textContent; b.disabled=true; b.textContent="Juntando fotos…";
+  $("dlMsg").hidden=true; const items=visiveis(); const b=$("zip"); const old=b.textContent; b.disabled=true; b.textContent="Juntando fotos…";
   try{
     const files=[];let falhou=0;
     for(const it of items){ if(!it.foto) continue;
@@ -759,6 +947,21 @@ function drawDemo(){
 }
 $("demo").onclick=async()=>{handleImage(await drawDemo())};
 
+/* Install hint: only in the browser (not once installed), with the steps for this phone */
+(function(){
+  const inst=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+  if(inst||lsGet("installOk")) return;
+  const ua=navigator.userAgent,ios=/iphone|ipad|ipod/i.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1),android=/android/i.test(ua);
+  if(!ios&&!android) return;
+  const passos=ios?["Abra este link no <b>Safari</b>.","Toque em <b>Compartilhar</b> (quadrado com seta para cima).","Toque em <b>Adicionar à Tela de Início</b> e depois em <b>Adicionar</b>."]
+    :["Abra este link no <b>Chrome</b>.","Toque no menu <b>⋮</b> (canto de cima).","Toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>."];
+  $("installSteps").innerHTML=passos.map(p=>`<li>${p}</li>`).join("");
+  $("install").hidden=false;
+  let ev=null;window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();ev=e;$("installBtn").hidden=false});
+  $("installBtn").onclick=async()=>{if(!ev)return;ev.prompt();try{await ev.userChoice}catch(e){};ev=null;$("installBtn").hidden=true};
+  $("installOk").onclick=()=>{lsSet("installOk","1");$("install").hidden=true};
+  window.addEventListener("appinstalled",()=>{$("install").hidden=true});
+})();
 store.init();
 if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost")){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(e=>console.warn(e)))}
 </script>
