@@ -1020,7 +1020,8 @@ store.init();
 if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost")){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(e=>console.warn(e)))}
 /* Hide the floating bottom bar while the keyboard is open (it covered the fields on iPhone) */
 const ehCampo=el=>el&&el.matches&&el.matches('input:not([type=radio]):not([type=checkbox]):not([type=file]):not([type=hidden]),select,textarea');
-document.addEventListener("focusin",e=>{if(ehCampo(e.target)) document.body.classList.add("digitando")});
+document.addEventListener("focusin",e=>{if(!ehCampo(e.target)) return;document.body.classList.add("digitando");
+  const el=e.target;setTimeout(()=>{if(document.activeElement===el) el.scrollIntoView({block:"center"})},350)});
 document.addEventListener("focusout",()=>setTimeout(()=>{if(!ehCampo(document.activeElement)) document.body.classList.remove("digitando")},60));
 </script>
 </body></html>
