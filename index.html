@@ -123,6 +123,7 @@ details ul{padding-left:1.1rem;margin:.5rem 0}
   display:flex;justify-content:space-around;align-items:center;background:rgba(26,32,40,.72);border:1px solid rgba(255,255,255,.12);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);z-index:20;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 .tabbar button,.tabbar label{background:none;border:none;box-shadow:none;min-height:0;padding:6px 12px;flex-direction:column;gap:2px;color:var(--tab-ink);font:700 .7rem var(--f-body);border-radius:14px}
 .tabbar svg{width:22px;height:22px}
+body.digitando .tabbar,body.digitando #toast{display:none}
 .tabbar .fab{width:58px;height:58px;border-radius:20px;margin-top:-30px;background:var(--grad);color:var(--accent-ink);box-shadow:0 10px 24px rgba(var(--accent-rgb),.35);padding:0}
 .tabbar .fab svg{width:28px;height:28px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom,0px));background:#f2f6f4;color:#0a0d12;padding:10px 16px;border-radius:14px;font-weight:700;max-width:calc(100% - 32px);z-index:30}
@@ -212,7 +213,7 @@ details ul{padding-left:1.1rem;margin:.5rem 0}
     <form id="form" autocomplete="off">
       <div class="f full" data-k="estabelecimento"><label for="f-est">Estabelecimento <span class="chip" hidden></span></label><input id="f-est" name="estabelecimento" required></div>
       <div class="f" data-k="cnpj"><label for="f-cnpj">CNPJ <span class="chip" hidden></span></label><input id="f-cnpj" name="cnpj" class="mono" inputmode="numeric" placeholder="00.000.000/0000-00"></div>
-      <div class="f" data-k="data"><label for="f-data">Data <span class="chip" hidden></span></label><input id="f-data" name="data" type="date" required></div>
+      <div class="f" data-k="data"><label for="f-data">Data <span class="chip" hidden></span></label><input id="f-data" name="data" class="mono" inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10" autocomplete="off" required></div>
       <div class="f" data-k="valor"><label for="f-valor">Montante <span class="chip" hidden></span></label><input id="f-valor" name="valor" class="money" inputmode="decimal" placeholder="0,00" required></div>
       <div class="f" data-k="pagamento"><label for="f-pag">Pagamento <span class="chip" hidden></span></label>
         <select id="f-pag" name="pagamento"><option value="">Selecione</option><option>Cartão de crédito</option><option>Cartão de débito</option><option>Vale-refeição</option><option>PIX</option><option>Dinheiro</option><option>Outro</option></select></div>
@@ -650,11 +651,17 @@ function autoCategoria(){if(catManual) return;const c=sugerirCategoria(fieldVal(
   if(c&&$("f-cat").value!==c){$("f-cat").value=c;const ch=chipOf("categoria");ch.textContent="sugerida";ch.className="chip";ch.hidden=false}}
 $("f-cat").addEventListener("change",()=>{catManual=true;chipOf("categoria").hidden=true});
 $("f-est").addEventListener("input",autoCategoria);
-function fieldVal(k){if(k==="refeicao"){const r=document.querySelector('input[name="refeicao"]:checked');return r?r.value:""}return $(map[k]).value.trim()}
+function fieldVal(k){if(k==="refeicao"){const r=document.querySelector('input[name="refeicao"]:checked');return r?r.value:""}if(k==="data") return dataIso($("f-data").value);return $(map[k]).value.trim()}
+/* Date typed as dd/mm/aaaa (iOS native date picker blocked typing) */
+function dataIso(t){const m=String(t).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);if(!m) return "";let [,d,mo,y]=m.map(Number);if(y<100) y+=2000;
+  const dt=new Date(y,mo-1,d);if(dt.getFullYear()!==y||dt.getMonth()!==mo-1||dt.getDate()!==d) return "";return `${y}-${String(mo).padStart(2,"0")}-${String(d).padStart(2,"0")}`}
+function dataBr(iso){const m=String(iso||"").match(/^(\d{4})-(\d{2})-(\d{2})/);return m?`${m[3]}/${m[2]}/${m[1]}`:String(iso||"")}
+$("f-data").addEventListener("input",e=>{const el=e.target,dig=el.value.replace(/\D/g,"").slice(0,8);
+  el.value=dig.length>4?`${dig.slice(0,2)}/${dig.slice(2,4)}/${dig.slice(4)}`:dig.length>2?`${dig.slice(0,2)}/${dig.slice(2)}`:dig;markEmpty()});
 function setField(k,v){
   if(k==="refeicao"){document.querySelectorAll('input[name="refeicao"]').forEach(r=>r.checked=r.value===v);return}
   if(k==="moeda"){setMoeda(v);return}
-  $(map[k]).value=k==="valor"?moneyStr(+v):v;
+  $(map[k]).value=k==="valor"?moneyStr(+v):k==="data"?dataBr(v):v;
 }
 function chipOf(k){return document.querySelector(`.f[data-k="${k}"] .chip`)}
 function fill(obj,src){
@@ -1011,5 +1018,10 @@ $("demo").onclick=async()=>{handleImage(await drawDemo())};
 })();
 store.init();
 if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost")){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(e=>console.warn(e)))}
+/* Hide the floating bottom bar while the keyboard is open (it covered the fields on iPhone) */
+const ehCampo=el=>el&&el.matches&&el.matches('input:not([type=radio]):not([type=checkbox]):not([type=file]):not([type=hidden]),select,textarea');
+document.addEventListener("focusin",e=>{if(!ehCampo(e.target)) return;document.body.classList.add("digitando");
+  const el=e.target;setTimeout(()=>{if(document.activeElement===el) el.scrollIntoView({block:"center"})},350)});
+document.addEventListener("focusout",()=>setTimeout(()=>{if(!ehCampo(document.activeElement)) document.body.classList.remove("digitando")},60));
 </script>
 </body></html>
