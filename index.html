@@ -261,7 +261,8 @@ body.digitando .tabbar,body.digitando #toast{display:none}
     <button class="primary" type="button" id="mail" disabled>Enviar por e-mail</button>
     <div id="mailBox" class="alert" hidden>
       <div id="mailTxt" style="margin-bottom:10px"></div>
-      <div class="row"><button type="button" class="primary" id="mailGo">Abrir o e-mail</button><button type="button" id="mailCancel">Cancelar</button></div>
+      <div class="row"><button type="button" id="mailCopy">1. Copiar e-mail</button><button type="button" class="primary" id="mailGo">2. Abrir o e-mail</button></div>
+      <button type="button" class="link" id="mailCancel" style="margin-top:6px">Cancelar</button>
     </div>
     <div id="mailFeito" class="alert" hidden>
       <div style="margin-bottom:10px">Enviou? Marque estas despesas como lançadas para não mandar de novo.</div>
@@ -991,7 +992,14 @@ for(const el of document.querySelectorAll("[data-m]")){el.value=envCfg()[el.data
   el.addEventListener("input",salva);el.addEventListener("change",salva);el.addEventListener("blur",salva)}
 document.addEventListener("visibilitychange",()=>{if(document.hidden)for(const el of document.querySelectorAll("[data-m]")){const o=envCfg();o[el.dataset.m]=el.value.trim();envSalvar(o)}});
 let envio=null;
+/* Copiar o e-mail: no iPhone só funciona dentro do toque. Usa o jeito antigo (execCommand, síncrono) e o novo (clipboard). */
+function copiarTexto(txt){let ok=false;
+  try{const t=document.createElement("textarea");t.value=txt;t.readOnly=true;t.style.cssText="position:fixed;top:0;left:0;opacity:0;font-size:16px;pointer-events:none";
+    document.body.append(t);t.focus();t.select();t.setSelectionRange(0,txt.length);ok=document.execCommand("copy");t.remove()}catch(e){}
+  try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).catch(()=>{});ok=true}}catch(e){}
+  return ok}
 $("mail").onclick=async()=>{
+  {const pa=emails();if(pa.length)copiarTexto(pa.join(", "))} // copia já no primeiro toque
   $("dlMsg").hidden=true;$("mailFeito").hidden=true;const items=visiveis();if(!items.length) return;
   for(const el of document.querySelectorAll("[data-m]")){const o=envCfg();o[el.dataset.m]=el.value.trim();envSalvar(o)}
   const b=$("mail"),old=b.textContent;b.disabled=true;b.textContent="Preparando anexos…";
@@ -1012,18 +1020,18 @@ $("mail").onclick=async()=>{
     $("mailTxt").innerHTML="";
     const t=document.createElement("div");
     t.append(`Pronto: planilha${nf?` + ${nf} ${nf===1?"foto":"fotos"}`:""} (${totTxt}). `);
-    if(envio.para.length){const bb=document.createElement("b");bb.textContent=envio.para.join(", ");t.append("Ao abrir o e-mail, o endereço ",bb," já estará copiado: toque no campo ");const pp=document.createElement("b");pp.textContent="Para";t.append(pp," e em ");const cc=document.createElement("b");cc.textContent="Colar";t.append(cc,".")}
+    if(envio.para.length){const bb=document.createElement("b");bb.textContent=envio.para.join(", ");t.append("Toque em ");const c1=document.createElement("b");c1.textContent="Copiar e-mail";t.append(c1," (",bb,"), depois em ");const c2=document.createElement("b");c2.textContent="Abrir o e-mail";t.append(c2,". No campo ");const pp=document.createElement("b");pp.textContent="Para";t.append(pp,", toque e escolha ");const cc=document.createElement("b");cc.textContent="Colar";t.append(cc,".")}
     else t.append("Dica: preencha o e-mail de destino acima para ele ficar copiado na hora de enviar.");
     if(falhou) t.append(` ${falhou} foto(s) não puderam ser incluídas.`);
-    $("mailTxt").append(t);$("mailBox").hidden=false;$("mailBox").scrollIntoView({block:"center"});
+    $("mailCopy").textContent="1. Copiar e-mail";$("mailCopy").hidden=!envio.para.length;$("mailTxt").append(t);$("mailBox").hidden=false;$("mailBox").scrollIntoView({block:"center"});
   }catch(e){console.error(e);showDl("Não consegui preparar o e-mail.",true)}
   finally{b.textContent=old;b.disabled=false}
 };
+$("mailCopy").onclick=()=>{const pa=envio&&envio.para||emails();if(!pa.length){toast("Preencha o e-mail de destino primeiro");return}
+  copiarTexto(pa.join(", "));toast("E-mail copiado: "+pa.join(", "));$("mailCopy").textContent="✓ E-mail copiado"};
 $("mailCancel").onclick=()=>{$("mailBox").hidden=true;envio=null};
 $("mailGo").onclick=()=>{
   if(!envio) return;const e=envio;
-  // tudo no mesmo toque: copiar o endereço e abrir a folha de compartilhar
-  if(e.para.length&&navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(e.para.join(", ")).catch(()=>{});
   const pronto=()=>{$("mailBox").hidden=true;$("mailFeito").hidden=false};
   if(navigator.canShare&&navigator.canShare({files:e.files})){
     navigator.share({files:e.files,title:e.assunto,text:e.assunto+"\n\n"+e.texto /* Outlook usa a 1ª linha do texto como assunto */}).then(pronto).catch(err=>{if(!err||err.name!=="AbortError"){console.warn(err);showDl("Não consegui abrir o compartilhamento. Use “Planilha + fotos”.",true)}});
