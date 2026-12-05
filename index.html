@@ -1013,7 +1013,7 @@ $("mail").onclick=async()=>{
     const totTxt=Object.entries(tot).map(([m,v])=>m==="BRL"?brl(v):`${m} ${moneyStr(v)}`).join(" + ");
     const nome=envCfg().nome||"";
     const periodo=ds.length?(de===ate?de:`${de} a ${ate}`):"";
-    const assunto=`Reembolso de despesas${periodo?" "+periodo:""}${nome?" - "+nome:""}`;
+    const assunto="Reembolso despesas de viagens corporativas";
     const texto=`Olá,\n\nSegue o reembolso de despesas${periodo?" de "+periodo:""}: ${items.length} ${items.length===1?"despesa":"despesas"}, total ${totTxt}.\nEm anexo, a planilha${files.length>1?" e as fotos das notas":""}.\n\n${nome}`.trim();
     envio={items,files,assunto,texto,para:emails(),per};
     const nf=files.length-1;
