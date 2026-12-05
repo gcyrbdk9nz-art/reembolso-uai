@@ -3,7 +3,6 @@
   "short_name": "Reembolso",
   "description": "Fotografe a nota, confira os dados e baixe a planilha de reembolso.",
   "lang": "pt-BR",
-  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
