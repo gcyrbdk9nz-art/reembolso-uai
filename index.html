@@ -1026,7 +1026,7 @@ $("mailGo").onclick=()=>{
   if(e.para.length&&navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(e.para.join(", ")).catch(()=>{});
   const pronto=()=>{$("mailBox").hidden=true;$("mailFeito").hidden=false};
   if(navigator.canShare&&navigator.canShare({files:e.files})){
-    navigator.share({files:e.files,title:e.assunto,text:e.texto}).then(pronto).catch(err=>{if(!err||err.name!=="AbortError"){console.warn(err);showDl("Não consegui abrir o compartilhamento. Use “Planilha + fotos”.",true)}});
+    navigator.share({files:e.files,title:e.assunto,text:e.assunto+"\n\n"+e.texto /* Outlook usa a 1ª linha do texto como assunto */}).then(pronto).catch(err=>{if(!err||err.name!=="AbortError"){console.warn(err);showDl("Não consegui abrir o compartilhamento. Use “Planilha + fotos”.",true)}});
     return;
   }
   // computador: baixa os anexos e abre o e-mail com Para, assunto e texto (anexe os arquivos baixados)
