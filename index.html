@@ -255,8 +255,8 @@ body.digitando .tabbar,body.digitando #toast{display:none}
     <p class="note">A planilha sai no formato da tabela <b>NotasViagem</b>: os campos da tela de recibos do TRIP vêm primeiro (TDesp, Montante, Taxa câmbio, Data, Info.brv), depois Refeição, Moeda, Status, FOTOS_PREST_CONTAS, CNPJ, pagamento, observação e chave da NFC-e.</p>
     <div class="mail-cfg" id="mailCfg">
       <div class="f"><label for="m-nome">Seu nome</label><input id="m-nome" data-m="nome" autocomplete="name" placeholder="Nome no e-mail"></div>
-      <div class="f"><label for="m-email">E-mail para onde enviar</label><input id="m-email" data-m="email" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="nome@empresa.com.br"></div>
-      <p class="note" style="margin:0;grid-column:1/-1">Fica salvo só neste aparelho. Separe vários e-mails com vírgula.</p>
+      <div class="f"><label for="m-email">E-mail para onde enviar</label><input id="m-email" data-m="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="nome@empresa.com.br"></div>
+      <p class="note" style="margin:0;grid-column:1/-1">Fica salvo neste aparelho. No iPhone, o app da Tela de Início guarda separado do Safari: preencha dentro do app. Separe vários e-mails com vírgula.</p>
     </div>
     <button class="primary" type="button" id="mail" disabled>Enviar por e-mail</button>
     <div id="mailBox" class="alert" hidden>
@@ -986,7 +986,10 @@ const envSalvar=o=>lsSet("envio",JSON.stringify(o));
 const EMAIL_RE=/^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const emails=()=>String(envCfg().email||"").split(/[,;\s]+/).filter(e=>EMAIL_RE.test(e));
 for(const el of document.querySelectorAll("[data-m]")){el.value=envCfg()[el.dataset.m]||"";
-  el.addEventListener("change",()=>{const o=envCfg();o[el.dataset.m]=el.value.trim();envSalvar(o)})}
+  const salva=()=>{const o=envCfg();o[el.dataset.m]=el.value.trim();envSalvar(o)};
+  // grava a cada letra (no iPhone o "change" só vem ao sair do campo e pode não chegar se o app for fechado)
+  el.addEventListener("input",salva);el.addEventListener("change",salva);el.addEventListener("blur",salva)}
+document.addEventListener("visibilitychange",()=>{if(document.hidden)for(const el of document.querySelectorAll("[data-m]")){const o=envCfg();o[el.dataset.m]=el.value.trim();envSalvar(o)}});
 let envio=null;
 $("mail").onclick=async()=>{
   $("dlMsg").hidden=true;$("mailFeito").hidden=true;const items=visiveis();if(!items.length) return;
