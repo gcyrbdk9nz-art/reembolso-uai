@@ -1042,9 +1042,12 @@ $("mailMarcar").onclick=async()=>{const ids=(envio&&envio.items||[]).map(i=>i.id
 $("mailNao").onclick=()=>{$("mailFeito").hidden=true;envio=null};
 /* Link de configuração: ?nome=...&email=... salva neste aparelho. O manifest não tem start_url: instalado pela Tela de Início a partir do link, o app abre já com os dados (no iPhone o app instalado tem armazenamento próprio). */
 (function(){try{const q=new URLSearchParams(location.search),h=new URLSearchParams(location.hash.replace(/^#/,""));
-  const o=envCfg();let mud=false;
+  // O app instalado reabre sempre no mesmo link: cada valor do link é aplicado UMA vez (o que a pessoa digitar depois vale).
+  const o=envCfg();let mud=false,ja={};try{ja=JSON.parse(lsGet("envioLink")||"{}")||{}}catch(e){}
   for(const k of ["nome","email"]){const v=(q.get(k)||h.get(k)||"").trim();if(!v) continue;
     if(k==="email"&&!v.split(/[,;\s]+/).filter(Boolean).every(e=>EMAIL_RE.test(e))) continue;
+    if(ja[k]===v)continue;const antes=k in ja;ja[k]=v;lsSet("envioLink",JSON.stringify(ja));
+    if(!antes&&o[k])continue; // já tinha valor salvo antes desta versão: o que está salvo vale
     if(o[k]!==v){o[k]=v;mud=true}}
   if(mud){envSalvar(o);for(const el of document.querySelectorAll("[data-m]")) el.value=o[el.dataset.m]||"";
     setTimeout(()=>toast(o.nome?`Olá, ${o.nome.split(" ")[0]}! Dados de envio salvos.`:"E-mail de envio salvo neste celular"),600)}
