@@ -1,9 +1,9 @@
 // Reembolso UAI — offline support. Bump VERSION on every release.
-const VERSION = "v19-envio-unico";
+const VERSION = "v20-escanear";
 const CORE = [
   "./", "index.html", "manifest.webmanifest",
   "icons/icon-192-v5.png", "icons/icon-512-v5.png", "icons/apple-touch-icon-v5.png",
-  "vendor/jsQR.js", "vendor/pdf.min.js", "vendor/pdf.worker.min.js",
+  "scanner.js", "vendor/jsQR.js", "vendor/pdf.min.js", "vendor/pdf.worker.min.js",
   "vendor/tesseract/tesseract.min.js", "vendor/tesseract/worker.min.js",
   "vendor/tesseract/tesseract-core-simd-lstm.wasm.js", "vendor/tesseract/tesseract-core-lstm.wasm.js",
   "vendor/tesseract/lang/por.traineddata.gz",
