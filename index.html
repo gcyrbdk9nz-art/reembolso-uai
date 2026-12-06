@@ -165,6 +165,7 @@ body.digitando .tabbar,body.digitando #toast{display:none}
 .mail-cfg{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px;border:1px solid var(--line);border-radius:16px;background:rgba(255,255,255,.03)}
 @media (max-width:420px){.mail-cfg{grid-template-columns:1fr}}
 #mailBox,#mailFeito{background:rgba(var(--accent-rgb),.1);border-color:rgba(var(--accent-rgb),.45)}
+#mailTxt b{-webkit-user-select:text;user-select:text}
 </style>
 </head><body>
 <div class="wrap">
@@ -269,7 +270,7 @@ body.digitando .tabbar,body.digitando #toast{display:none}
       <div style="margin-bottom:10px">Enviou? Marque estas despesas como lançadas para não mandar de novo.</div>
       <div class="row"><button type="button" class="primary" id="mailMarcar">Marcar como lançadas</button><button type="button" id="mailNao">Agora não</button></div>
     </div>
-    <div class="row">
+    <div class="row" hidden>
       <button type="button" id="xlsx" disabled>Baixar planilha (.xlsx)</button>
       <button type="button" id="zip" disabled>Planilha + fotos (.zip)</button>
     </div>
@@ -302,7 +303,7 @@ body.digitando .tabbar,body.digitando #toast{display:none}
 <nav class="tabbar" aria-label="Atalhos">
   <button type="button" id="tabLista"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>Lista</button>
   <label class="btn fab" for="cam" aria-label="Fotografar nota"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></label>
-  <button type="button" id="tabXlsx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>Planilha</button>
+  <button type="button" id="tabXlsx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"/></svg>Enviar</button>
 </nav>
 <div id="toast" hidden></div>
 
@@ -895,7 +896,7 @@ function render(){
 $("busca").addEventListener("input",render);
 document.querySelectorAll(".pill[data-f]").forEach(b=>b.onclick=()=>{filtro=b.dataset.f;document.querySelectorAll(".pill[data-f]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));render()});
 $("tabLista").onclick=()=>$("list").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
-$("tabXlsx").onclick=()=>$("xlsx").click();
+$("tabXlsx").onclick=()=>{$("mail").scrollIntoView({behavior:"smooth",block:"center"});$("mail").click()};
 
 /* ---------- Excel (real .xlsx with table "NotasViagem", written by hand: no library) ---------- */
 const COLS=[["TDesp",20],["Montante",13],["Taxa câmbio",13],["Data",12],["Info.brv",34],["Refeição",11],["Moeda",8],["Status",11],["FOTOS_PREST_CONTAS",48],["CNPJ",20],["Forma de pagamento",19],["Observação",30],["Chave de acesso NFC-e",48]];
@@ -995,11 +996,11 @@ for(const el of document.querySelectorAll("[data-m]")){el.value=envCfg()[el.data
 document.addEventListener("visibilitychange",()=>{if(document.hidden)for(const el of document.querySelectorAll("[data-m]")){const o=envCfg();o[el.dataset.m]=el.value.trim();envSalvar(o)}});
 let envio=null;
 /* Copiar o e-mail: no iPhone só funciona dentro do toque. Usa o jeito antigo (execCommand, síncrono) e o novo (clipboard). */
-function copiarTexto(txt){let ok=false;
-  try{const t=document.createElement("textarea");t.value=txt;t.readOnly=true;t.style.cssText="position:fixed;top:0;left:0;opacity:0;font-size:16px;pointer-events:none";
-    document.body.append(t);t.focus();t.select();t.setSelectionRange(0,txt.length);ok=document.execCommand("copy");t.remove()}catch(e){}
-  try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).catch(()=>{});ok=true}}catch(e){}
-  return ok}
+function copiarTexto(txt){
+  if(navigator.clipboard&&navigator.clipboard.writeText){try{navigator.clipboard.writeText(txt).catch(e=>console.warn(e));return true}catch(e){}}
+  try{const sp=document.createElement("span");sp.textContent=txt;sp.contentEditable="true";sp.style.cssText="position:fixed;top:0;left:0;opacity:0;white-space:pre;font-size:16px";
+    document.body.append(sp);const r=document.createRange();r.selectNodeContents(sp);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);
+    const ok=document.execCommand("copy");sel.removeAllRanges();sp.remove();return ok}catch(e){return false}}
 $("mail").onclick=async()=>{
   {const pa=emails();if(pa.length)copiarTexto(pa.join(", "))} // copia já no primeiro toque
   $("dlMsg").hidden=true;$("mailFeito").hidden=true;const items=visiveis();if(!items.length) return;
@@ -1007,21 +1008,23 @@ $("mail").onclick=async()=>{
   const b=$("mail"),old=b.textContent;b.disabled=true;b.textContent="Preparando anexos…";
   try{
     const per=periodoNome(items);
-    const files=[new File([buildXlsx(items)],`NotasViagem-${per}.xlsx`,{type:MIME.xlsx})];let falhou=0;
+    const files=[new File([buildXlsx(items)],`NotasViagem-${per}.xlsx`,{type:MIME.xlsx})];let falhou=0;const fotosZ=[];
     for(const it of items){if(!it.foto) continue;
-      try{const bl=await DB.getFoto(it.foto.id);if(!bl) throw 0;files.push(new File([bl],nomeFoto(it),{type:"image/jpeg"}))}catch(e){falhou++}}
+      try{const bl=await DB.getFoto(it.foto.id);if(!bl) throw 0;fotosZ.push({name:nomeFoto(it),data:new Uint8Array(await bl.arrayBuffer())})}catch(e){falhou++}}
+    // Envio único: a planilha + UM arquivo .zip com as fotos das notas
+    if(fotosZ.length)files.push(new File([zip(fotosZ)],`Notas-${per}.zip`,{type:MIME.zip}));
     const ds=items.map(i=>i.data).filter(Boolean).sort(),de=fmtDate(ds[0]),ate=fmtDate(ds[ds.length-1]);
     const tot={};for(const i of items){const m=i.moeda||"BRL";tot[m]=(tot[m]||0)+(+i.valor||0)}
     const totTxt=Object.entries(tot).map(([m,v])=>m==="BRL"?brl(v):`${m} ${moneyStr(v)}`).join(" + ");
     const nome=envCfg().nome||"";
     const periodo=ds.length?(de===ate?de:`${de} a ${ate}`):"";
     const assunto="Reembolso despesas de viagens corporativas";
-    const texto=`Olá,\n\nSegue o reembolso de despesas${periodo?" de "+periodo:""}: ${items.length} ${items.length===1?"despesa":"despesas"}, total ${totTxt}.\nEm anexo, a planilha${files.length>1?" e as fotos das notas":""}.\n\n${nome}`.trim();
+    const texto=`Olá,\n\nSegue o reembolso de despesas${periodo?" de "+periodo:""}: ${items.length} ${items.length===1?"despesa":"despesas"}, total ${totTxt}.\nEm anexo, a planilha${files.length>1?" e o arquivo .zip com as fotos das notas":""}.\n\n${nome}`.trim();
     envio={items,files,assunto,texto,para:emails(),per};
-    const nf=files.length-1;
+    const nf=fotosZ.length;
     $("mailTxt").innerHTML="";
     const t=document.createElement("div");
-    t.append(`Pronto: planilha${nf?` + ${nf} ${nf===1?"foto":"fotos"}`:""} (${totTxt}). `);
+    t.append(`Pronto: planilha${nf?` + .zip com ${nf} ${nf===1?"foto":"fotos"}`:""} (${totTxt}). `);
     if(envio.para.length){const bb=document.createElement("b");bb.textContent=envio.para.join(", ");t.append("Toque em ");const c1=document.createElement("b");c1.textContent="Copiar e-mail";t.append(c1," (",bb,"), depois em ");const c2=document.createElement("b");c2.textContent="Abrir o e-mail";t.append(c2,". No campo ");const pp=document.createElement("b");pp.textContent="Para";t.append(pp,", toque e escolha ");const cc=document.createElement("b");cc.textContent="Colar";t.append(cc,".")}
     else t.append("Dica: preencha o e-mail de destino acima para ele ficar copiado na hora de enviar.");
     if(falhou) t.append(` ${falhou} foto(s) não puderam ser incluídas.`);
@@ -1041,9 +1044,8 @@ $("mailGo").onclick=()=>{
   }
   // computador: baixa os anexos e abre o e-mail com Para, assunto e texto (anexe os arquivos baixados)
   (async()=>{
-    if(e.files.length>1){const fs=[];for(const f of e.files)fs.push({name:f.name.endsWith(".xlsx")?"NotasViagem.xlsx":"FOTOS/"+f.name,data:new Uint8Array(await f.arrayBuffer())});await salvarArquivo(`NotasViagem-${e.per}.zip`,zip(fs))}
-    else await salvarArquivo(e.files[0].name,new Uint8Array(await e.files[0].arrayBuffer()));
-    location.href=`mailto:${encodeURIComponent(e.para.join(","))}?subject=${encodeURIComponent(e.assunto)}&body=${encodeURIComponent(e.texto+"\n\n(Anexe o arquivo baixado.)")}`;
+    for(const f of e.files)await salvarArquivo(f.name,new Uint8Array(await f.arrayBuffer()));
+    location.href=`mailto:${encodeURIComponent(e.para.join(","))}?subject=${encodeURIComponent(e.assunto)}&body=${encodeURIComponent(e.texto+"\n\n(Anexe os arquivos baixados: planilha e .zip das notas.)")}`;
     pronto();
   })();
 };
