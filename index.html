@@ -197,6 +197,7 @@ body.digitando .tabbar,body.digitando #toast{display:none}
     <h2><span class="step">1</span> Foto da nota</h2>
     <div class="row">
       <label class="btn primary" for="cam">Tirar foto<input id="cam" type="file" accept="image/*" capture="environment"></label>
+      <label class="btn" for="scan">Escanear documento<input id="scan" type="file" accept="image/*" capture="environment"></label>
       <label class="btn" for="gal">Escolher foto ou PDF<input id="gal" type="file" accept="image/*,application/pdf,.pdf"></label>
     </div>
     <div id="preview" hidden>
@@ -308,6 +309,7 @@ body.digitando .tabbar,body.digitando #toast{display:none}
 <script src="vendor/jsQR.js"></script>
 <script src="vendor/tesseract/tesseract.min.js"></script>
 <script src="vendor/pdf.min.js"></script>
+<script src="scanner.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -1087,6 +1089,10 @@ $("zip").onclick=async()=>{
 
 /* ---------- Inputs ---------- */
 for(const id of ["cam","gal"]) $(id).addEventListener("change",e=>{const f=e.target.files&&e.target.files[0];e.target.value="";if(f) handleFile(f)});
+$("scan").addEventListener("change",async e=>{const f=e.target.files&&e.target.files[0];e.target.value="";if(!f) return;
+  if(isPdf(f)||!window.DocScanner) return handleFile(f);
+  let b=null;try{b=await DocScanner.open(f)}catch(err){console.error(err);b=f}
+  if(b) handleImage(b)});
 
 /* Fictitious receipt for testing */
 function drawDemo(){
