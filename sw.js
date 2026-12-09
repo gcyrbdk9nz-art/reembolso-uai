@@ -1,5 +1,5 @@
 // Reembolso UAI — offline support. Bump VERSION on every release.
-const VERSION = "v20-escanear";
+const VERSION = "v21-cambio";
 const CORE = [
   "./", "index.html", "manifest.webmanifest",
   "icons/icon-192-v5.png", "icons/icon-512-v5.png", "icons/apple-touch-icon-v5.png",
@@ -19,6 +19,8 @@ self.addEventListener("fetch", e => {
   const req = e.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
+  // Cotação de câmbio (Banco Central) e outros sites: sempre direto na internet, nunca do cache
+  if (url.origin !== self.location.origin) return;
   // Page: try the network first so updates arrive, fall back to the saved copy offline
   if (req.mode === "navigate") {
     e.respondWith(fetch(req).then(r => { const c = r.clone(); caches.open(VERSION).then(x => x.put("index.html", c)); return r; })

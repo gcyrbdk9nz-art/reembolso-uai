@@ -13,7 +13,7 @@
 <link rel="icon" href="icons/icon-192-v5.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-v5.png">
 <!-- Segurança: o navegador só deixa o app falar com o próprio site (nada é enviado para outros endereços) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' blob: data:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' blob: data: https://olinda.bcb.gov.br https://economia.awesomeapi.com.br; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <style>
 /* Fonte guardada no próprio app (sem Google Fonts) */
 @font-face{font-family:'Plus Jakarta Sans';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/plus-jakarta-sans-latin-400-normal.woff2) format('woff2')}
@@ -106,6 +106,14 @@ input.money,input.mono{font-variant-numeric:tabular-nums}
 .ledger .act{display:flex;gap:16px;justify-content:flex-end;grid-column:1/-1}
 .ledger .act button{min-height:0;padding:2px 0;border:none;background:none;color:var(--muted);font-weight:600;font-size:.82rem;text-decoration:underline;box-shadow:none}
 .ledger .act button.confirm{color:var(--danger)}
+.cambio{border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px;background:rgba(0,0,0,.18)}
+.cambio h3{margin:0;font-size:1rem;display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+.cambio .cfg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cambio ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.cambio li{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font-variant-numeric:tabular-nums}
+.cambio li input{padding:8px 10px;text-align:right}
+.cambio li .ref{grid-column:1/-1;font-size:.78rem;color:var(--muted);margin-top:-4px}
+.cambio .tot{display:flex;justify-content:space-between;align-items:baseline;font-weight:700;border-top:1px solid var(--line);padding-top:8px}
 .total{display:flex;justify-content:space-between;align-items:baseline;padding:4px 4px 0}
 .total span{color:var(--muted);font-weight:600}
 .total b{font-size:1.3rem;font-weight:800;font-variant-numeric:tabular-nums}
@@ -254,7 +262,18 @@ body.digitando .tabbar,body.digitando #toast{display:none}
     <div class="empty-state" id="semRes" hidden>Nenhuma despesa com esse filtro.</div>
     <div class="empty-state" id="empty">Nenhuma despesa salva ainda. Tire a foto de uma nota ou use a nota fictícia para testar.</div>
     <div class="total" id="totalRow" hidden><span id="totalLbl">Total</span><b id="total">R$ 0,00</b></div>
-    <p class="note">A planilha sai no formato da tabela <b>NotasViagem</b>: os campos da tela de recibos do TRIP vêm primeiro (TDesp, Montante, Taxa câmbio, Data, Info.brv), depois Refeição, Moeda, Status, FOTOS_PREST_CONTAS, CNPJ, pagamento, observação e chave da NFC-e.</p>
+    <p class="note">A planilha sai no formato da tabela <b>NotasViagem</b>: os campos da tela de recibos do TRIP vêm primeiro (TDesp, Montante, Taxa câmbio, Data, Info.brv), depois Refeição, Moeda, Valor em R$, Data da cotação, Status, FOTOS_PREST_CONTAS, CNPJ, pagamento, observação e chave da NFC-e.</p>
+    <div class="cambio" id="cambioBox" hidden>
+      <h3><span>Conversão para R$</span><span class="note" style="font-weight:400">cotação do Banco Central (PTAX)</span></h3>
+      <div class="cfg">
+        <div class="f"><label for="cambioData">Prestação de contas</label><input id="cambioData" class="mono" inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10" autocomplete="off"></div>
+        <div class="f"><label for="cambioTipo">Cotação</label><select id="cambioTipo"><option value="venda">PTAX venda</option><option value="compra">PTAX compra</option></select></div>
+      </div>
+      <ul id="cambioLista"></ul>
+      <div class="tot"><span>Total em R$</span><b id="cambioTotal">R$ 0,00</b></div>
+      <button type="button" id="cambioAtualizar">Atualizar cotação</button>
+      <p class="note" id="cambioNota" style="margin:0"></p>
+    </div>
     <div class="mail-cfg" id="mailCfg">
       <div class="f"><label for="m-nome">Seu nome</label><input id="m-nome" data-m="nome" autocomplete="name" placeholder="Nome no e-mail"></div>
       <div class="f"><label for="m-email">E-mail para onde enviar</label><input id="m-email" data-m="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="nome@empresa.com.br"></div>
@@ -877,7 +896,7 @@ function render(){
   const fmtM=(m,v)=>(Number(v)||0).toLocaleString("pt-BR",{style:"currency",currency:m});
   const extras=t=>Object.entries(t).filter(([m])=>m!=="BRL").map(([m,v])=>fmtM(m,v));
   const tAll=somar(vis), tPend=somar(items.filter(i=>i.status!=="Lançada"));
-  $("total").textContent=[brl(tAll.BRL||0),...extras(tAll)].join(" + ");
+  $("total").textContent=[brl(tAll.BRL||0),...extras(tAll)].join(" + ")+(extras(tAll).length&&emReais(vis)!=null?` ≈ ${brl(emReais(vis))}`:"");
   $("totalLbl").textContent=filtrado?`Total (${vis.length} de ${items.length})`:"Total";
   $("empty").hidden=items.length>0; $("totalRow").hidden=!vis.length; $("semRes").hidden=!(items.length&&!vis.length);
   $("filtros").hidden=items.length<4&&!filtrado;
@@ -888,18 +907,95 @@ function render(){
   $("limpar").hidden=!items.length||!$("limparBox").hidden; if(!items.length) $("limparBox").hidden=true;
   const nl=items.filter(i=>i.status==="Lançada").length; $("nLanc").textContent=nl; $("limparLanc").disabled=!nl;
   $("storeNote").textContent=items.length?`(${items.length})`:"";
-  $("heroTotal").textContent=brl(tPend.BRL||0);
+  const pendL=items.filter(i=>i.status!=="Lançada"),pendR=emReais(pendL);
+  $("heroTotal").textContent=brl(pendR!=null?pendR:(tPend.BRL||0));
   const np=items.length-nl, ex=extras(tPend);
-  $("heroSub").textContent=items.length?`${np} ${np===1?"nota pendente":"notas pendentes"}${ex.length?" · + "+ex.join(" + "):""}${nl?` · ${nl} já ${nl===1?"lançada":"lançadas"}`:""}`:"Fotografe a nota, confira e baixe a planilha.";
+  $("heroSub").textContent=items.length?`${np} ${np===1?"nota pendente":"notas pendentes"}${ex.length?(pendR!=null?` · inclui ${ex.join(" + ")} em R$ (câmbio de ${dataBr(cambio.data)})`:" · + "+ex.join(" + ")):""}${nl?` · ${nl} já ${nl===1?"lançada":"lançadas"}`:""}`:"Fotografe a nota, confira e baixe a planilha.";
   $("tabXlsx").disabled=!items.length;
+  cambioRender(vis);
 }
 $("busca").addEventListener("input",render);
 document.querySelectorAll(".pill[data-f]").forEach(b=>b.onclick=()=>{filtro=b.dataset.f;document.querySelectorAll(".pill[data-f]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));render()});
 $("tabLista").onclick=()=>$("list").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
 $("tabXlsx").onclick=()=>{$("mail").scrollIntoView({behavior:"smooth",block:"center"});$("mail").click()};
 
+/* ---------- Conversão de moeda estrangeira para R$ ----------
+   Cotação PTAX do Banco Central (boletim de fechamento) do dia da prestação de contas.
+   Padrão: hoje. Se o dia ainda não tem fechamento (antes das ~13h, fim de semana, feriado), usa o último dia útil anterior.
+   Moedas que o BC não publica no PTAX: AwesomeAPI. Sem internet: a pessoa digita a taxa. A taxa não fica gravada na despesa:
+   é calculada de novo a cada abertura, para valer a do dia em que se presta contas. */
+const PTAX=["USD","EUR","GBP","JPY","CHF","CAD","AUD","DKK","NOK","SEK"];
+const hojeIso=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
+const cambio={data:hojeIso(),tipo:lsGet("cambioTipo")==="compra"?"compra":"venda",taxas:{},buscando:false,erro:""};
+const taxaStr=n=>(+n).toLocaleString("pt-BR",{minimumFractionDigits:4,maximumFractionDigits:6});
+function moedasFora(lista){return [...new Set(lista.map(i=>i.moeda||"BRL").filter(m=>m!=="BRL"))]}
+/* soma em R$ (null se falta alguma taxa) */
+function emReais(lista){let t=0;for(const i of lista){const m=i.moeda||"BRL",v=+i.valor||0;if(m==="BRL"){t+=v;continue}const x=cambio.taxas[m];if(!x||!(x.taxa>0))return null;t+=Math.round(v*x.taxa*100)/100}return t}
+const valorReais=i=>{const m=i.moeda||"BRL";if(m==="BRL")return +i.valor||0;const x=cambio.taxas[m];return x&&x.taxa>0?Math.round((+i.valor||0)*x.taxa*100)/100:null};
+async function getJson(url){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),12000);
+  try{const r=await fetch(url,{signal:ac.signal,cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);return await r.json()}finally{clearTimeout(t)}}
+const isoMenos=(iso,d)=>{const x=new Date(iso+"T12:00:00");x.setDate(x.getDate()-d);return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`};
+async function taxaPtax(m,iso,tipo){
+  const bc=i=>{const [y,mo,d]=i.split("-");return `${mo}-${d}-${y}`};
+  const url=`https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/CotacaoMoedaPeriodo(moeda=@moeda,dataInicial=@dataInicial,dataFinalCotacao=@dataFinalCotacao)?@moeda='${m}'&@dataInicial='${bc(isoMenos(iso,12))}'&@dataFinalCotacao='${bc(iso)}'&$format=json&$select=cotacaoCompra,cotacaoVenda,dataHoraCotacao,tipoBoletim`;
+  const v=((await getJson(url)).value||[]).filter(x=>x.tipoBoletim==="Fechamento").sort((a,b)=>String(a.dataHoraCotacao).localeCompare(String(b.dataHoraCotacao)));
+  const u=v[v.length-1];if(!u)throw new Error("sem PTAX");
+  return {taxa:+(tipo==="compra"?u.cotacaoCompra:u.cotacaoVenda),ref:String(u.dataHoraCotacao).slice(0,10),fonte:`PTAX ${tipo} do Banco Central`};
+}
+async function taxaAwesome(m,iso,tipo){
+  const n=iso.replace(/-/g,"");const ini=isoMenos(iso,12).replace(/-/g,"");
+  const j=await getJson(`https://economia.awesomeapi.com.br/json/daily/${m}-BRL/15?start_date=${ini}&end_date=${n}`);
+  const u=(Array.isArray(j)?j:[]).map(x=>({...x,ts:+x.timestamp})).filter(x=>x.ts>0).sort((a,b)=>b.ts-a.ts)[0];if(!u)throw new Error("sem cotação");
+  const d=new Date(u.ts*1000);
+  return {taxa:+(tipo==="compra"?u.bid:u.ask),ref:`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`,fonte:`cotação de mercado ${tipo} (o BC não tem PTAX desta moeda)`};
+}
+async function buscarCotacoes(){
+  const ms=moedasFora(store.items);if(!ms.length||cambio.buscando)return;
+  cambio.buscando=true;cambio.erro="";cambioRender();
+  const iso=cambio.data,tipo=cambio.tipo,falhas=[];
+  await Promise.all(ms.map(async m=>{
+    try{cambio.taxas[m]=PTAX.includes(m)?await taxaPtax(m,iso,tipo).catch(()=>taxaAwesome(m,iso,tipo)):await taxaAwesome(m,iso,tipo)}
+    catch(e){console.warn(m,e);delete cambio.taxas[m];falhas.push(m)}}));
+  cambio.buscando=false;
+  if(falhas.length)cambio.erro=`Não consegui a cotação de ${falhas.join(", ")}${navigator.onLine===false?" (sem internet)":""}. Digite a taxa ou toque em Atualizar.`;
+  render();
+}
+function cambioRender(vis){
+  const box=$("cambioBox");if(!box)return;vis=vis||visiveis();
+  const ms=moedasFora(vis);box.hidden=!ms.length;if(!ms.length)return;
+  if(!cambio.buscando&&!cambio.erro&&moedasFora(store.items).some(m=>!cambio.taxas[m]))setTimeout(buscarCotacoes,0);
+  if(document.activeElement!==$("cambioData"))$("cambioData").value=dataBr(cambio.data);
+  $("cambioTipo").value=cambio.tipo;
+  const ul=$("cambioLista");const foco=document.activeElement&&document.activeElement.dataset&&document.activeElement.dataset.cm;
+  if(!foco){ul.textContent="";
+  for(const m of ms){const tot=vis.filter(i=>(i.moeda||"BRL")===m).reduce((s,i)=>s+(+i.valor||0),0),x=cambio.taxas[m];
+    const li=document.createElement("li");
+    const a=document.createElement("span");a.textContent=`${(tot).toLocaleString("pt-BR",{style:"currency",currency:m})} ×`;
+    const inp=document.createElement("input");inp.inputMode="decimal";inp.dataset.cm=m;inp.placeholder=cambio.buscando?"buscando…":"taxa";inp.setAttribute("aria-label",`Taxa de câmbio ${m} para real`);
+    if(x&&x.taxa>0)inp.value=taxaStr(x.taxa);
+    inp.addEventListener("change",()=>{const v=parseMoney(inp.value);if(v>0)cambio.taxas[m]={taxa:v,ref:cambio.data,fonte:"digitada"};else delete cambio.taxas[m];render()});
+    const b=document.createElement("b");b.textContent=x&&x.taxa>0?"= "+brl(Math.round(tot*x.taxa*100)/100):"= R$ ?";
+    const ref=document.createElement("div");ref.className="ref";
+    ref.textContent=x&&x.taxa>0?(x.fonte==="digitada"?"Taxa digitada por você":`1 ${m} = R$ ${taxaStr(x.taxa)} · ${x.fonte} · cotação de ${dataBr(x.ref)}${x.ref!==cambio.data?" (último dia útil com cotação)":""}`):(cambio.buscando?"Buscando cotação…":"Sem cotação");
+    li.append(a,inp,b,ref);ul.append(li)}}
+  const r=emReais(vis);$("cambioTotal").textContent=r!=null?brl(r):"falta taxa";
+  $("cambioAtualizar").disabled=cambio.buscando;$("cambioAtualizar").textContent=cambio.buscando?"Buscando cotação…":"Atualizar cotação";
+  $("cambioNota").textContent=cambio.erro||"A planilha sai com a taxa e o valor em R$ deste dia. Abriu outro dia? O app busca a cotação de novo para o dia em que você prestar contas.";
+}
+$("cambioData").addEventListener("input",e=>{const el=e.target,dig=el.value.replace(/\D/g,"").slice(0,8);
+  el.value=dig.length>4?`${dig.slice(0,2)}/${dig.slice(2,4)}/${dig.slice(4)}`:dig.length>2?`${dig.slice(0,2)}/${dig.slice(2)}`:dig;
+  const iso=dataIso(el.value);if(iso&&iso!==cambio.data){if(iso>hojeIso()){toast("Data no futuro: usei hoje");cambio.data=hojeIso()}else cambio.data=iso;cambio.taxas={};buscarCotacoes()}});
+$("cambioData").addEventListener("blur",()=>{$("cambioData").value=dataBr(cambio.data)});
+$("cambioTipo").addEventListener("change",e=>{cambio.tipo=e.target.value;lsSet("cambioTipo",cambio.tipo);cambio.taxas={};buscarCotacoes()});
+$("cambioAtualizar").onclick=()=>{for(const m in cambio.taxas)if(cambio.taxas[m].fonte!=="digitada")delete cambio.taxas[m];buscarCotacoes()};
+addEventListener("online",()=>{if(moedasFora(store.items).some(m=>!cambio.taxas[m]))buscarCotacoes()});
+/* Reabriu o app em outro dia (iPhone deixa o app aberto em segundo plano): volta para hoje e busca de novo */
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&cambio.data!==hojeIso()&&cambio.dataAuto){cambio.data=hojeIso();cambio.taxas={};buscarCotacoes()}});
+cambio.dataAuto=true;$("cambioData").addEventListener("change",()=>{cambio.dataAuto=cambio.data===hojeIso()});
+window.__test.cambio=cambio;window.__test.emReais=emReais;
+
 /* ---------- Excel (real .xlsx with table "NotasViagem", written by hand: no library) ---------- */
-const COLS=[["TDesp",20],["Montante",13],["Taxa câmbio",13],["Data",12],["Info.brv",34],["Refeição",11],["Moeda",8],["Status",11],["FOTOS_PREST_CONTAS",48],["CNPJ",20],["Forma de pagamento",19],["Observação",30],["Chave de acesso NFC-e",48]];
+const COLS=[["TDesp",20],["Montante",13],["Taxa câmbio",13],["Data",12],["Info.brv",34],["Refeição",11],["Moeda",8],["Valor em R$",13],["Data da cotação",14],["Status",11],["FOTOS_PREST_CONTAS",48],["CNPJ",20],["Forma de pagamento",19],["Observação",30],["Chave de acesso NFC-e",48]];
 const enc=new TextEncoder();
 const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
 function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
@@ -936,18 +1032,21 @@ function buildXlsx(items){
   const num=(r,c,v,s)=>`<c r="${colL(c)}${r}" s="${s}"><v>${v}</v></c>`;
   let rows=`<row r="1">${COLS.map((c,i)=>str(1,i,c[0],3)).join("")}</row>`;
   items.forEach((it,k)=>{const r=k+2;const d=serial(it.data);
-    const vals=[it.categoria,null,null,null,it.estabelecimento,it.refeicao,it.moeda||"BRL",it.status||"Pendente",fotoPath(it),it.cnpj,it.pagamento,it.obs,it.chave];
+    const vals=[it.categoria,null,null,null,it.estabelecimento,it.refeicao,it.moeda||"BRL",null,null,it.status||"Pendente",fotoPath(it),it.cnpj,it.pagamento,it.obs,it.chave];
     let cells="";
     vals.forEach((v,i)=>{
       if(i===1) cells+=num(r,1,(+it.valor||0).toFixed(2),2);
       else if(i===3) cells+=d!=null?num(r,3,d,1):str(r,3,it.data||"");
+      else if(i===2){const x=(it.moeda||"BRL")!=="BRL"&&cambio.taxas[it.moeda];if(x&&x.taxa>0)cells+=num(r,2,(+x.taxa).toFixed(6),4)}
+      else if(i===7){const vr=valorReais(it);if(vr!=null)cells+=num(r,7,vr.toFixed(2),2)}
+      else if(i===8){const x=(it.moeda||"BRL")!=="BRL"&&cambio.taxas[it.moeda];const dc=x&&x.taxa>0?serial(x.ref):null;if(dc!=null)cells+=num(r,8,dc,1)}
       else if(v!=null&&v!=="") cells+=str(r,i,v);
     });
     rows+=`<row r="${r}">${cells}</row>`;});
   if(!items.length) rows+=`<row r="2"></row>`;
   const sheet=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet ${NS}><dimension ref="${ref}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${COLS.map((c,i)=>`<col min="${i+1}" max="${i+1}" width="${c[1]}" customWidth="1"/>`).join("")}</cols><sheetData>${rows}</sheetData><pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/><tableParts count="1"><tablePart r:id="rId1"/></tableParts></worksheet>`;
   const table=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="1" name="NotasViagem" displayName="NotasViagem" ref="${ref}" totalsRowShown="0"><autoFilter ref="${ref}"/><tableColumns count="${COLS.length}">${COLS.map((c,i)=>`<tableColumn id="${i+1}" name="${xesc(c[0])}"/>`).join("")}</tableColumns><tableStyleInfo name="TableStyleMedium2" showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/></table>`;
-  const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="#,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="3"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="#,##0.00"/><numFmt numFmtId="166" formatCode="#,##0.0000"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   const files=[
     ["[Content_Types].xml",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/tables/table1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
     ["_rels/.rels",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
@@ -1015,7 +1114,10 @@ $("mail").onclick=async()=>{
     if(fotosZ.length)files.push(new File([zip(fotosZ)],`Notas-${per}.zip`,{type:MIME.zip}));
     const ds=items.map(i=>i.data).filter(Boolean).sort(),de=fmtDate(ds[0]),ate=fmtDate(ds[ds.length-1]);
     const tot={};for(const i of items){const m=i.moeda||"BRL";tot[m]=(tot[m]||0)+(+i.valor||0)}
-    const totTxt=Object.entries(tot).map(([m,v])=>m==="BRL"?brl(v):`${m} ${moneyStr(v)}`).join(" + ");
+    let totTxt=Object.entries(tot).map(([m,v])=>m==="BRL"?brl(v):`${m} ${moneyStr(v)}`).join(" + ");
+    {const fora=Object.keys(tot).filter(m=>m!=="BRL"),r=emReais(items);
+     if(fora.length&&r!=null)totTxt=`${brl(r)} (${totTxt}; câmbio ${fora.map(m=>{const x=cambio.taxas[m];return `${m} ${taxaStr(x.taxa)}${x.fonte==="digitada"?" (taxa digitada)":` (${x.fonte.replace(/ \(.*\)$/,"")}, ${dataBr(x.ref)})`}`}).join("; ")})`;
+     else if(fora.length)showDl("Atenção: falta a cotação de "+fora.filter(m=>!cambio.taxas[m]).join(", ")+". A planilha vai sem o valor em R$ dessa moeda.",true)}
     const nome=envCfg().nome||"";
     const periodo=ds.length?(de===ate?de:`${de} a ${ate}`):"";
     const assunto="Reembolso despesas de viagens corporativas";
