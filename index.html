@@ -330,6 +330,8 @@ body.digitando .tabbar,body.digitando #toast{display:none}
 <script src="vendor/tesseract/tesseract.min.js"></script>
 <script src="vendor/pdf.min.js"></script>
 <script src="scanner.js"></script>
+<script src="qualidade.js"></script>
+<script src="qr-extra.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -566,6 +568,7 @@ function findQr(img){
     const q=jsQR(d.data,c.width,c.height,{inversionAttempts:"attemptBoth"});
     if(q&&q.data) return q.data;
   }
+  if(window.QrExtra){try{return QrExtra.ler(img)}catch(e){}}
   return null;
 }
 function binarize(c){ // adaptive threshold (local mean): handles shadows and faded thermal print
@@ -835,7 +838,7 @@ const fotoURLs=new Map();
 async function fotoURL(id){if(fotoURLs.has(id))return fotoURLs.get(id);const b=await DB.getFoto(id).catch(()=>null);const u=b?URL.createObjectURL(b):"";fotoURLs.set(id,u);return u}
 async function salvarFoto(blob){
   const img=await loadImage(blob);
-  const jpg=await new Promise(r=>toCanvas(img,1600).toBlob(r,"image/jpeg",0.8));
+  const jpg=await new Promise(r=>toCanvas(img,2000).toBlob(r,"image/jpeg",0.85));
   const id="f"+Date.now()+Math.random().toString(36).slice(2,6);
   await DB.putFoto(id,jpg);
   return {id};
@@ -1192,8 +1195,10 @@ $("zip").onclick=async()=>{
 };
 
 /* ---------- Inputs ---------- */
-for(const id of ["cam","gal"]) $(id).addEventListener("change",e=>{const f=e.target.files&&e.target.files[0];e.target.value="";if(f) handleFile(f)});
+async function fotoOk(f,id){if(id==="gal"||!window.QualFoto||!/^image\//.test(f.type||"image/"))return true;return QualFoto.checar(f,{refazer:()=>$(id).click()})}
+for(const id of ["cam","gal"]) $(id).addEventListener("change",async e=>{const f=e.target.files&&e.target.files[0];e.target.value="";if(f&&await fotoOk(f,id)) handleFile(f)});
 $("scan").addEventListener("change",async e=>{const f=e.target.files&&e.target.files[0];e.target.value="";if(!f) return;
+  if(!isPdf(f)&&!(await fotoOk(f,"scan"))) return;
   if(isPdf(f)||!window.DocScanner) return handleFile(f);
   let b=null;try{b=await DocScanner.open(f)}catch(err){console.error(err);b=f}
   if(b) handleImage(b)});
