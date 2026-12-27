@@ -217,6 +217,7 @@ body.digitando .tabbar,body.digitando #toast{display:none}
         <div id="qrInfo" class="note" hidden></div>
       </div>
     </div>
+    <button type="button" id="descartar" hidden>✕ Descartar e voltar ao início</button>
     <button type="button" class="link" id="demo">Testar com uma nota fictícia</button>
   </section>
 
@@ -246,7 +247,7 @@ body.digitando .tabbar,body.digitando #toast{display:none}
       <div class="f full"><label for="f-obs">Observação</label><input id="f-obs" name="obs" placeholder="Ex.: almoço com cliente"></div>
       <input type="hidden" id="f-chave" name="chave">
       <div id="formErr" class="alert err full" hidden style="grid-column:1/-1"></div>
-      <div class="row" style="grid-column:1/-1"><button type="button" id="clear">Limpar</button><button class="primary" type="submit" id="save">Salvar despesa</button></div>
+      <div class="row" style="grid-column:1/-1"><button type="button" id="clear">Descartar nota</button><button class="primary" type="submit" id="save">Salvar despesa</button></div>
     </form>
   </section>
 
@@ -631,18 +632,19 @@ function setThumb(u){const t=$("thumb");if(t.src&&t.src.startsWith("blob:"))URL.
 function isPdf(f){return f&&(f.type==="application/pdf"||/\.pdf$/i.test(f.name||""))}
 async function handleFile(f){
   if(!isPdf(f)) return handleImage(f);
-  $("preview").hidden=false;setThumb("");$("qrInfo").hidden=true;setStatus("Abrindo o PDF…",0.03);
-  try{const b=await pdfToImage(f);if(!b) throw new Error("blob");return handleImage(b)}
-  catch(e){console.error(e);setStatus("Não consegui abrir este PDF. Tente tirar uma foto da nota.",0)}
+  const my=++runId;$("preview").hidden=$("descartar").hidden=false;setThumb("");$("qrInfo").hidden=true;setStatus("Abrindo o PDF…",0.03);
+  try{const b=await pdfToImage(f);if(my!==runId) return;if(!b) throw new Error("blob");return handleImage(b)}
+  catch(e){if(my!==runId) return;console.error(e);setStatus("Não consegui abrir este PDF. Tente tirar uma foto da nota.",0)}
 }
 window.__test.pdfToImage=pdfToImage;
 
 async function handleImage(blob){
   const my=++runId; currentBlob=blob;
-  $("preview").hidden=false; setThumb(URL.createObjectURL(blob));
+  $("preview").hidden=$("descartar").hidden=false; setThumb(URL.createObjectURL(blob));
   $("qrInfo").hidden=true; setStatus("Procurando QR code…",0.05);
   resetForm(false);
-  let img; try{img=await loadImage(blob)}catch(e){setStatus("Não consegui abrir esta imagem. Tente outra foto.",0);return}
+  let img; try{img=await loadImage(blob)}catch(e){if(my!==runId) return;setStatus("Não consegui abrir esta imagem. Tente outra foto.",0);return}
+  if(my!==runId) return; // descartada enquanto abria
   // 1) QR
   const qrText=findQr(img); const qr=parseNfceQr(qrText);
   if(qr){
@@ -735,8 +737,8 @@ function resetForm(all=true){
   $("form").reset(); $("f-chave").value=""; $("formErr").hidden=true; catManual=false; setMoeda("BRL"); fecharMoedas();
   document.querySelectorAll(".f .chip").forEach(c=>c.hidden=true);
   document.querySelectorAll(".f.empty").forEach(f=>f.classList.remove("empty"));
-  if(all){$("preview").hidden=true;currentBlob=null;runId++;setThumb("")}
-  editId=null;dupOk=false;$("save").textContent="Salvar despesa";$("clear").textContent="Limpar";
+  if(all){$("preview").hidden=$("descartar").hidden=true;currentBlob=null;runId++;setThumb("")}
+  editId=null;dupOk=false;$("save").textContent="Salvar despesa";$("clear").textContent="Descartar nota";
   $("reviewHint").textContent="Os campos são preenchidos pela leitura. Confira tudo antes de salvar: a leitura automática pode errar.";
 }
 $("form").addEventListener("input",markEmpty);
@@ -773,7 +775,15 @@ mBusca.addEventListener("keydown",e=>{
 mBusca.addEventListener("blur",()=>setTimeout(()=>{if(document.activeElement===mBusca)return;
   const t=mBusca.value.trim().toUpperCase();if(/^[A-Z]{3}$/.test(t)&&moedaInfo(t))setMoeda(t);else setMoeda($("f-moeda").value);fecharMoedas()},150));
 setMoeda("BRL");
-$("clear").onclick=()=>resetForm(true);
+/* Descarta só a nota em andamento (as já salvas não mudam) e volta ao início para fotografar de novo */
+function descartarNota(){
+  if($("save").disabled) return; // já está salvando
+  const editando=!!editId,digitou=[...$("form").querySelectorAll('input:not([type=radio]):not([type=hidden])')].some(i=>i.value!==i.defaultValue&&i.id!=="f-moeda-busca");
+  if(!editando&&(currentBlob||digitou)&&!confirm("Descartar esta nota? Ela ainda não foi salva. As despesas já salvas continuam na lista.")) return;
+  resetForm(true);window.scrollTo({top:0,behavior:"auto"});
+  if(!editando) toast("Nota descartada. Pode fotografar de novo.");
+}
+$("clear").onclick=$("descartar").onclick=descartarNota;
 $("f-cnpj").addEventListener("blur",e=>{const d=onlyDigits(e.target.value);if(d.length===14){e.target.value=fmtCnpj(d);if(!cnpjValid(d))markWarn("cnpj","inválido?")}});
 $("f-valor").addEventListener("blur",e=>{const v=parseMoney(e.target.value);if(isFinite(v))e.target.value=moneyStr(v)});
 
