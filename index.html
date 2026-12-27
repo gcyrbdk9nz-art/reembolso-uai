@@ -307,12 +307,17 @@ body.digitando .tabbar,body.digitando #toast{display:none}
   </section>
 
   <details>
+    <summary>Backup: guardar ou restaurar minhas notas</summary>
+    <div id="backup"></div>
+  </details>
+
+  <details>
     <summary>Como instalar e limites desta versão</summary>
     <ul>
       <li>iPhone: abra no Safari, toque em Compartilhar e depois em “Adicionar à Tela de Início”. Android: abra no Chrome, toque no menu ⋮ e em “Instalar app” ou “Adicionar à tela inicial”. Depois da primeira abertura, funciona até sem internet.</li>
       <li>Refeição (Lanche, Almoço, Jantar) é sugerida pela hora impressa na nota. Moeda: toque no campo e digite o nome, o país ou o código (ex.: dólar, Chile, EUR).</li>
       <li>Com 4 ou mais despesas aparecem a busca e os filtros. A planilha sai com o que estiver filtrado na tela.</li>
-      <li>Suas notas e fotos ficam só neste aparelho. Ninguém mais vê. Se apagar os dados do navegador ou trocar de celular, elas se perdem: baixe a planilha com frequência.</li>
+      <li>Suas notas e fotos ficam só neste aparelho. Ninguém mais vê. Se apagar os dados do navegador ou trocar de celular, elas se perdem: faça um <b>backup</b> de tempos em tempos (logo acima).</li>
       <li>A leitura gratuita roda no próprio celular e erra com nota amassada, apagada ou torta. Por isso a conferência é obrigatória.</li>
       <li>O QR code da NFC-e dá o CNPJ e o mês da nota. O site da SEFAZ não deixa esta página consultar a nota direto; o link “Abrir na SEFAZ” mostra a nota completa para você conferir.</li>
       <li>A foto de cada nota fica guardada no aparelho, junto da despesa. O arquivo .zip traz a planilha e a pasta FOTOS; a coluna FOTOS_PREST_CONTAS indica o arquivo de cada nota.</li>
@@ -333,6 +338,8 @@ body.digitando .tabbar,body.digitando #toast{display:none}
 <script src="scanner.js"></script>
 <script src="qualidade.js"></script>
 <script src="qr-extra.js"></script>
+<script src="nota-leitura.js"></script>
+<script src="backup.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -400,7 +407,7 @@ function parseNfceQr(text){
 
 function parseReceiptText(raw){
   const r={};
-  const lines=String(raw||"").split(/\r?\n/).map(l=>l.replace(/\s+/g," ").trim()).filter(Boolean);
+  const lines=NotaLeitura.arrumarValores(raw).split(/\r?\n/).map(l=>l.replace(/\s+/g," ").trim()).filter(Boolean);
   const all=lines.join("\n");
   // CNPJ: prefer a valid one
   // CNPJ: OCR swaps digits for look-alike letters (O→0, I→1...). Fix those inside number-like runs, then
@@ -444,10 +451,9 @@ function parseReceiptText(raw){
   if(hl){const m=hl.match(hRe);r.hora=`${m[1].padStart(2,"0")}:${m[2].replace(/[OoÓó]/g,"0")}`}
   delete r._dataLinha;
   // Total
-  const mRe=/(\d{1,3}(?:[.\s]\d{3})*,\s?\d{2})(?!\d)/g;
   const mReTot=/(\d{1,3}(?:[.\s]\d{3})*[,.]\s?\d{2})(?!\d)/g; // on total lines OCR often reads the comma as a dot
   const lastMoney=l=>{const ms=[...l.matchAll(mReTot)];return ms.length?parseMoney(ms[ms.length-1][1].replace(/\s/g,"")):NaN};
-  const prio=[/valor\s*a\s*pagar/i,/valor\s*total/i,/sub\s*total/i,/total\s*(geral|a\s*pagar|r\$)/i,/^total\b/i,/\btotal\b/i];
+  const prio=[/valor\s*a\s*pagar/i,/valor\s*total/i,/(?<!sub\s*)total\s*(geral|a\s*pagar|r\$)/i,/^total\b/i,/(?<!sub\s*)\btotal\b/i,/sub\s*total/i];
   for(const re of prio){
     for(let i=0;i<lines.length;i++){
       const l=lines[i]; if(!re.test(l)||/itens|qtd|qtde|tribut|desconto|acr[eé]sc/i.test(l)) continue;
@@ -456,7 +462,6 @@ function parseReceiptText(raw){
     }
     if(r.valor) break;
   }
-  if(!r.valor){const vs=[...all.matchAll(mRe)].map(m=>parseMoney(m[1].replace(/\s/g,""))).filter(v=>v>0&&v<100000);if(vs.length) r.valor=Math.max(...vs)}
   // Currency: only when the receipt clearly says so (Brazilian receipts stay BRL)
   const mo=detectarMoeda(all); if(mo) r.moeda=mo;
   // Payment
@@ -662,15 +667,15 @@ async function handleImage(blob){
     const w=await getWorker(m=>{if(my!==runId) return;
       if(m.status==="recognizing text") setStatus("Lendo o texto da nota…",0.3+0.7*m.progress);
       else if(/load/.test(m.status)) setStatus("Preparando a leitura (só na primeira vez)…",0.1+0.2*(m.progress||0));});
-    // 2000 px wide (small images are enlarged), then black-and-white with a local threshold
-    const prep=base=>{const bw=base.naturalWidth||base.width,bh=base.naturalHeight||base.height,sc=Math.min(2000/bw,9000/bh);return binarize(toCanvas(base,Math.max(bw,bh)*sc,true))};
-    const recorte=window.__semRecorte?null:recortarNota(img);
-    let {data}=await withTimeout(w.recognize(prep(recorte||img)),90000);
-    if(my!==runId) return;
-    // recorte errado (pouco texto): lê a foto inteira
-    if(recorte&&(data.text||"").replace(/\s/g,"").length<60){({data}=await withTimeout(w.recognize(prep(img)),90000));if(my!==runId) return}
-    window.__test.lastText=data.text;
-    const r=(data.text||"").replace(/\s/g,"").length>=30?parseReceiptText(data.text):{};
+    // Até 5 leituras; para assim que o valor total é confirmado (nota-leitura.js)
+    const msgs=["Lendo o texto da nota…","Conferindo o valor…","Conferindo de outro jeito…","Conferindo de novo…","Última conferência…"];
+    let passo=0,ini=0.3,fim=1;getWorker._cb=m=>{if(my===runId&&m.status==="recognizing text") setStatus(msgs[passo],ini+(fim-ini)*m.progress)};
+    const lida=await NotaLeitura.ler(img,{recorte:recortarNota(img),qr,binarizar:binarize,cinza:grayscale,analisar:parseReceiptText,vivo:()=>my===runId,
+      reconhecer:async(c,modo,i,n)=>{passo=i;ini=0.3+0.7*i/n;fim=0.3+0.7*(i+1)/n;await w.setParameters({tessedit_pageseg_mode:modo});
+        const {data}=await withTimeout(w.recognize(c),90000);return data.text||""}});
+    if(!lida) return; // descartada durante a leitura
+    window.__test.lida=lida;window.__test.lastText=lida.texto;
+    const r=lida.cab;
     // QR is more reliable for CNPJ; keep it if present
     if(qr){delete r.cnpj;if(qr.valor) delete r.valor;if(qr.dataIso) delete r.data;}
     const incerta=r._dataIncerta;delete r._dataIncerta;
@@ -684,6 +689,7 @@ async function handleImage(blob){
     if(qr&&r.data){const [y,m]=r.data.split("-").map(Number);if(y!==2000+qr.aa||m!==qr.mm) markWarn("data","confira");}
     const miss=["estabelecimento","data","valor"].filter(k=>!fieldVal(k));
     setStatus(miss.length?"Leitura feita. Complete os campos em amarelo.":"Leitura feita. Confira os campos abaixo.",1);
+    if(!fieldVal("valor")) setStatus("Não tive certeza do valor. Digite o total que está na nota e confira o resto.",1);
   }catch(e){
     if(my!==runId) return;
     console.error(e);
@@ -1250,6 +1256,9 @@ $("demo").onclick=async()=>{handleImage(await drawDemo())};
   window.addEventListener("appinstalled",()=>{$("install").hidden=true});
 })();
 store.init();
+/* Backup completo (backup.js) */
+Backup.montar({onde:"backup",app:"UAI Reembolso",banco:"reembolso-uai",prefixo:"",tabelas:["despesas","fotos"],fotos:"fotos",
+  ajustes:["nomesCnpj","envio","tema","cambioTipo"],contar:[["despesas",["despesa","despesas"]],["fotos",["foto","fotos"]]]});
 if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost")){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(e=>console.warn(e)))}
 /* Hide the floating bottom bar while the keyboard is open (it covered the fields on iPhone) */
 const ehCampo=el=>el&&el.matches&&el.matches('input:not([type=radio]):not([type=checkbox]):not([type=file]):not([type=hidden]),select,textarea');
