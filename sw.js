@@ -1,11 +1,11 @@
 // Reembolso UAI — offline support. Bump VERSION on every release.
-const VERSION = "v24-descartar";
+const VERSION = "v25-leitura";
 const CORE = [
   "./", "index.html", "manifest.webmanifest",
   "icons/icon-192-v5.png", "icons/icon-512-v5.png", "icons/apple-touch-icon-v5.png",
-  "scanner.js", "qualidade.js", "qr-extra.js", "vendor/jsQR.js", "vendor/pdf.min.js", "vendor/pdf.worker.min.js",
+  "scanner.js", "qualidade.js", "backup.js", "qr-extra.js", "nota-leitura.js", "vendor/jsQR.js", "vendor/pdf.min.js", "vendor/pdf.worker.min.js",
   "vendor/tesseract/tesseract.min.js", "vendor/tesseract/worker.min.js",
-  "vendor/tesseract/tesseract-core-simd-lstm.wasm.js", "vendor/tesseract/tesseract-core-lstm.wasm.js",
+  "vendor/tesseract/tesseract-core-relaxedsimd-lstm.wasm.js", "vendor/tesseract/tesseract-core-simd-lstm.wasm.js", "vendor/tesseract/tesseract-core-lstm.wasm.js",
   "vendor/tesseract/lang/por.traineddata.gz",
   "fonts/plus-jakarta-sans-latin-400-normal.woff2", "fonts/plus-jakarta-sans-latin-500-normal.woff2", "fonts/plus-jakarta-sans-latin-600-normal.woff2", "fonts/plus-jakarta-sans-latin-700-normal.woff2", "fonts/plus-jakarta-sans-latin-800-normal.woff2"
 ];
